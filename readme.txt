@@ -4,7 +4,7 @@ Tags: watermark, image watermark, protect images, logo, photos
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -40,6 +40,21 @@ Put your name or logo on your photos, so they keep your credit when they are sha
 * Deleting an image also deletes its kept original.
 
 Tip: keep a recent backup of your site, like with any tool that changes files.
+
+== External services ==
+
+Watermarks are added on your server. Your images are never uploaded anywhere. The plugin connects to one external service, operated by us:
+
+**Reinvent WP Services** (services.reinventwp.com), used for two things:
+
+1. The list of Reinvent WP apps on the **Reinvent WP → Dashboard** page. When an administrator opens that page, your site downloads the current list at most once a day and keeps a copy. Nothing about your site or you is sent.
+2. The assistant (the **Describe a problem with your site** field) on the **Reinvent WP → Dashboard** page and on this plugin's page. When you send a question, it is sent with any screenshots or text files you attach to it (of a file, only its newest part, with emails, IP addresses, passwords and keys hidden by your browser first), the last few messages of the conversation and the list of Reinvent WP plugins on your site (whether each is active, inactive or not installed, and its version), so the answer can point to the right plugin and setting. Nothing is stored; the conversation stays in your browser tab. If you send feedback from the assistant's form, your email, site address and message go to the Reinvent WP team, like the feedback form.
+
+Reinvent WP Services: [Terms of use](https://reinventwp.com/terms-and-conditions), [Privacy policy](https://reinventwp.com/privacy).
+
+== Source Code ==
+
+The Reinvent WP → Dashboard page and the assistant (`public/hub`) are built from https://github.com/reinventwp/reinventwp-apps.
 
 == Installation ==
 
@@ -89,6 +104,10 @@ No. Everything happens on your own server.
 3. Add or remove the watermark on one image from the Media Library.
 
 == Changelog ==
+
+= 1.0.1 =
+* New: describe a problem with your site on the Reinvent WP → Dashboard page or on this plugin's page, and the assistant suggests the Reinvent WP app that fixes it.
+* New: the Reinvent WP → Dashboard page shows your Reinvent WP apps first, then the others you can install, from an up-to-date list (read once a day, with a built-in list as fallback).
 
 = 1.0.0 =
 * First release.

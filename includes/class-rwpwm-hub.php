@@ -8,6 +8,13 @@
  * own submenu with Rwpwm_Hub::add_app(). Keep the shared names below
  * (reinventwp_hub, reinventwp-apps) identical in every plugin.
  *
+ * Generated from plugins/dashboard/php/class-hub.php by scripts/install-into.sh;
+ * edit it there, not here. From 2.0.0 the dashboard is a React + MUI page
+ * (public/hub/reinventwp-apps.js) and the app list comes from Reinvent WP
+ * Services, cached for a day, with the list below as the fallback. The
+ * assistant (public/hub/bot.js) runs on the dashboard and on the own pages of
+ * the plugins that ship this class.
+ *
  * @package ReinventWatermark
  */
 
@@ -23,12 +30,39 @@ class Rwpwm_Hub {
 	/**
 	 * Bump when the menu or dashboard changes; the highest version wins.
 	 */
-	const HUB_VERSION = '1.0.12';
+	const HUB_VERSION = '2.1.2';
 
 	/**
 	 * Top-level menu slug shared by all Reinvent WP plugins.
 	 */
 	const SLUG = 'reinventwp-apps';
+
+	/**
+	 * Reinvent WP Services plugin endpoints (the app list and the assistant).
+	 */
+	const SERVICES_URL = 'https://services.reinventwp.com/api/reinvent/plugins';
+
+	/**
+	 * Cached app list (shared by every copy of this version).
+	 */
+	const CATALOG_TRANSIENT = 'reinventwp_hub_catalog_v2';
+
+	/**
+	 * Product pages on the catalog are paths on this site.
+	 */
+	const SITE_URL = 'https://reinventwp.com';
+
+	/**
+	 * Nonce action of the Refresh button.
+	 */
+	const REFRESH_ACTION = 'reinventwp_apps_refresh';
+
+	/**
+	 * Whether this copy registered the menu (and so owns the dashboard).
+	 *
+	 * @var bool
+	 */
+	private static $owner = false;
 
 	/**
 	 * Register this copy as a candidate.
@@ -38,8 +72,11 @@ class Rwpwm_Hub {
 	public static function init() {
 		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Shared across all Reinvent WP plugins on purpose.
 		$GLOBALS['reinventwp_hub'][ self::HUB_VERSION ] = __CLASS__;
+		// This plugin's own page shows the assistant too (only plugins that ship this class).
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Shared across all Reinvent WP plugins on purpose.
+		$GLOBALS['reinventwp_bot_plugins']['reinvent-watermark'] = true;
 		add_action( 'admin_menu', array( __CLASS__, 'maybe_register' ), 5 );
-		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'icon_style' ) );
+		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue' ) );
 	}
 
 	/**
@@ -54,7 +91,8 @@ class Rwpwm_Hub {
 		if ( end( $versions ) !== self::HUB_VERSION || isset( $submenu[ self::SLUG ] ) ) {
 			return;
 		}
-		$cap = 'manage_options';
+		self::$owner = true;
+		$cap         = 'manage_options';
 		add_menu_page(
 			__( 'Reinvent WP', 'reinvent-watermark' ),
 			__( 'Reinvent WP', 'reinvent-watermark' ),
@@ -84,88 +122,243 @@ class Rwpwm_Hub {
 	}
 
 	/**
-	 * Every Reinvent WP app. Each copy can know a different list, so keep it in sync.
-	 * Apps with 'released' => false only get a card on sites where they're already installed.
+	 * Every Reinvent WP app: the list from Reinvent WP Services when it could be read,
+	 * otherwise the built-in one. Apps with 'released' => false only get a card on
+	 * sites where they're already installed, or a "Coming soon" card when the catalog
+	 * says so.
 	 *
 	 * @return array
 	 */
 	public static function catalog() {
-		$apps = array(
-			array(
-				'name'        => 'Text to Speech',
-				'description' => __( 'Read posts aloud with natural voices and highlight words as they are spoken.', 'reinvent-watermark' ),
-				'file'        => 'natural-text-to-speech/natural-text-to-speech.php',
-				'slug'        => 'natural-text-to-speech',
-				'page'        => 'admin.php?page=natuteto-settings',
-				'released'    => true,
-				'category'    => __( 'Content', 'reinvent-watermark' ),
-			),
-			array(
-				'name'        => 'Media Cleanup',
-				'description' => __( 'Find unused images and files and remove them safely, with a safety net.', 'reinvent-watermark' ),
-				'file'        => 'reinvent-media-cleanup/reinvent-media-cleanup.php',
-				'slug'        => 'reinvent-media-cleanup',
-				'page'        => 'upload.php?page=rwpmc-media-cleanup',
-				'released'    => true,
-				'category'    => __( 'Media', 'reinvent-watermark' ),
-			),
-			array(
-				'name'        => 'Retina Images',
-				'description' => __( 'Sharp retina images, fix blurry or missing image sizes and free up space.', 'reinvent-watermark' ),
-				'file'        => 'reinvent-retina-images/reinvent-retina-images.php',
-				'slug'        => 'reinvent-retina-images',
-				'page'        => 'upload.php?page=rwprt-thumbnails',
-				// Set to true once it's live on WordPress.org (the Install button needs it).
-				'released'    => false,
-				'category'    => __( 'Media', 'reinvent-watermark' ),
-			),
-			array(
-				'name'        => 'Rename & Replace Media',
-				'description' => __( 'Give images SEO-friendly names and swap files without breaking links, with undo.', 'reinvent-watermark' ),
-				'file'        => 'reinvent-rename-replace-media/reinvent-rename-replace-media.php',
-				'slug'        => 'reinvent-rename-replace-media',
-				'page'        => 'upload.php?page=rwprm-rename',
-				// Set to true once it's live on WordPress.org (the Install button needs it).
-				'released'    => false,
-				'category'    => __( 'Media', 'reinvent-watermark' ),
-			),
-			array(
-				'name'        => 'Database Cleaner',
-				'description' => __( 'Clean up and speed up your database, see which plugin left what behind, and undo anything.', 'reinvent-watermark' ),
-				'file'        => 'reinvent-database-cleaner/reinvent-database-cleaner.php',
-				'slug'        => 'reinvent-database-cleaner',
-				'page'        => 'tools.php?page=rwpdc-cleaner',
-				// Set to true once it's live on WordPress.org (the Install button needs it).
-				'released'    => false,
-				'category'    => __( 'Tools', 'reinvent-watermark' ),
-			),
-			array(
-				'name'        => 'Lightbox',
-				'description' => __( 'Open images and galleries in a fast lightbox with photo details, slideshow, zoom and shareable links.', 'reinvent-watermark' ),
-				'file'        => 'reinvent-lightbox/reinvent-lightbox.php',
-				'slug'        => 'reinvent-lightbox',
-				'page'        => 'admin.php?page=rwplb-settings',
-				// Set to true once it's live on WordPress.org (the Install button needs it).
-				'released'    => false,
-				'category'    => __( 'Media', 'reinvent-watermark' ),
-			),
-			array(
-				'name'        => 'Watermark',
-				'description' => __( 'Add a text or logo watermark on upload or in bulk, and remove it any time: the original is kept.', 'reinvent-watermark' ),
-				'file'        => 'reinvent-watermark/reinvent-watermark.php',
-				'slug'        => 'reinvent-watermark',
-				'page'        => 'upload.php?page=rwpwm-watermark',
-				// Set to true once it's live on WordPress.org (the Install button needs it).
-				'released'    => false,
-				'category'    => __( 'Media', 'reinvent-watermark' ),
-			),
-		);
+		$apps = self::remote_catalog();
+		if ( empty( $apps ) ) {
+			$apps = self::bundled_catalog();
+		}
 		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Shared across all Reinvent WP plugins on purpose.
 		return (array) apply_filters( 'reinventwp_hub_apps', $apps );
 	}
 
 	/**
-	 * Dashboard: one card per app with its status.
+	 * Built-in list, used when Reinvent WP Services can't be reached. Same order and
+	 * pages as the default catalog in reinventwp-services (src/reinvent/utils/pluginCatalog.ts).
+	 *
+	 * @return array
+	 */
+	private static function bundled_catalog() {
+		$app = function ( $slug, $name, $description, $category, $page = '', $released = false, $href = '' ) {
+			return array(
+				'name'        => $name,
+				'description' => $description,
+				'file'        => $slug . '/' . $slug . '.php',
+				'slug'        => $slug,
+				'page'        => $page,
+				'released'    => $released,
+				'coming_soon' => ! $released,
+				'category'    => $category,
+				'href'        => $href,
+			);
+		};
+		return array(
+			$app( 'natural-text-to-speech', 'Text to Speech', __( 'Read posts aloud with natural voices and highlight words as they are spoken.', 'reinvent-watermark' ), __( 'Content', 'reinvent-watermark' ), 'admin.php?page=natuteto-settings', true, self::SITE_URL . '/text-to-speech' ),
+			$app( 'reinvent-media-cleanup', 'Media Cleanup', __( 'Find unused images and files and remove them safely, with a safety net.', 'reinvent-watermark' ), __( 'Media', 'reinvent-watermark' ), 'upload.php?page=rwpmc-media-cleanup', true, self::SITE_URL . '/media-cleanup' ),
+			$app( 'reinvent-retina-images', 'Retina Images', __( 'Sharp retina images, fix blurry or missing image sizes and free up space.', 'reinvent-watermark' ), __( 'Media', 'reinvent-watermark' ), 'upload.php?page=rwprt-thumbnails', true, self::SITE_URL . '/retina-images' ),
+			$app( 'reinvent-rename-replace-media', 'Rename & Replace Media', __( 'Give images SEO-friendly names and swap files without breaking links, with undo.', 'reinvent-watermark' ), __( 'Media', 'reinvent-watermark' ), 'upload.php?page=rwprm-rename', true, self::SITE_URL . '/rename-replace-media' ),
+			$app( 'reinvent-database-cleaner', 'Database Cleaner', __( 'Clean up and speed up your database, see which plugin left what behind, and undo anything.', 'reinvent-watermark' ), __( 'Performance', 'reinvent-watermark' ), 'tools.php?page=rwpdc-cleaner', false, self::SITE_URL . '/database-cleaner' ),
+			$app( 'reinvent-lightbox', 'Lightbox', __( 'Open images and galleries in a fast lightbox with photo details, slideshow, zoom and shareable links.', 'reinvent-watermark' ), __( 'Media', 'reinvent-watermark' ), 'admin.php?page=rwplb-settings', false, self::SITE_URL . '/lightbox' ),
+			$app( 'reinvent-watermark', 'Watermark', __( 'Add a text or logo watermark to your images on upload or in bulk, and remove it any time.', 'reinvent-watermark' ), __( 'Media', 'reinvent-watermark' ), 'upload.php?page=rwpwm-watermark', true, self::SITE_URL . '/watermark' ),
+		);
+	}
+
+	/**
+	 * A Reinvent WP Services plugin endpoint. Local sites use a local Reinvent WP Services
+	 * instance, like the Text to Speech plugin does.
+	 *
+	 * @param string $path Endpoint after /plugins, like "/catalog".
+	 * @return string
+	 */
+	private static function services_url( $path ) {
+		$host = wp_parse_url( home_url(), PHP_URL_HOST );
+		$base = in_array( strtolower( (string) $host ), array( 'localhost', '127.0.0.1', '::1' ), true )
+			? 'http://localhost:3005/api/reinvent/plugins'
+			: self::SERVICES_URL;
+		return $base . $path;
+	}
+
+	/**
+	 * Where to read the app list.
+	 *
+	 * @return string
+	 */
+	private static function catalog_url() {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Shared across all Reinvent WP plugins on purpose.
+		return (string) apply_filters( 'reinventwp_hub_catalog_url', self::services_url( '/catalog' ) );
+	}
+
+	/**
+	 * Where the Apps page assistant sends questions (from the browser, only when the user asks).
+	 *
+	 * @return string
+	 */
+	private static function assistant_url() {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Shared across all Reinvent WP plugins on purpose.
+		return (string) apply_filters( 'reinventwp_hub_assistant_url', self::services_url( '/assistant' ) );
+	}
+
+	/**
+	 * Where the assistant's feedback form sends to (Reinvent WP Services /feedback).
+	 *
+	 * @return string
+	 */
+	private static function feedback_url() {
+		return (string) preg_replace( '#/plugins$#', '/feedback', self::services_url( '' ) );
+	}
+
+	/**
+	 * App list from Reinvent WP Services, read at most once a day (once an hour after
+	 * a failure). Nothing about the site is sent: it's a plain GET of a public list, with
+	 * our own user agent instead of WordPress's (which contains the site URL).
+	 *
+	 * @return array Cleaned apps, or an empty array when the list couldn't be read.
+	 */
+	private static function remote_catalog() {
+		$cached = get_transient( self::CATALOG_TRANSIENT );
+		if ( is_array( $cached ) ) {
+			return $cached;
+		}
+		$apps     = array();
+		$response = wp_remote_get(
+			self::catalog_url(),
+			array(
+				'timeout'    => 5,
+				'user-agent' => 'ReinventWP-Apps/' . self::HUB_VERSION,
+			)
+		);
+		if ( ! is_wp_error( $response ) && 200 === wp_remote_retrieve_response_code( $response ) ) {
+			$body = json_decode( wp_remote_retrieve_body( $response ), true );
+			if ( is_array( $body ) && isset( $body['data']['plugins'] ) && is_array( $body['data']['plugins'] ) ) {
+				$apps = self::clean_remote( $body['data']['plugins'] );
+			}
+		}
+		set_transient( self::CATALOG_TRANSIENT, $apps, empty( $apps ) ? HOUR_IN_SECONDS : DAY_IN_SECONDS );
+		return $apps;
+	}
+
+	/**
+	 * Keep only well-formed, visible apps from the remote list, in its order.
+	 *
+	 * @param array $items Raw "plugins" array from the API.
+	 * @return array
+	 */
+	private static function clean_remote( $items ) {
+		$apps = array();
+		foreach ( array_slice( $items, 0, 100 ) as $item ) {
+			if ( ! is_array( $item ) ) {
+				continue;
+			}
+			$slug   = isset( $item['slug'] ) ? (string) $item['slug'] : '';
+			$file   = isset( $item['plugin_file'] ) ? (string) $item['plugin_file'] : '';
+			$page   = isset( $item['admin_page'] ) ? (string) $item['admin_page'] : '';
+			$status = isset( $item['status'] ) ? (string) $item['status'] : '';
+			$title  = isset( $item['title'] ) ? sanitize_text_field( (string) $item['title'] ) : '';
+			$short  = isset( $item['short_title'] ) ? sanitize_text_field( (string) $item['short_title'] ) : '';
+			if (
+				! preg_match( '/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $slug )
+				|| ! preg_match( '/^[a-z0-9-]+\/[a-z0-9._-]+\.php$/i', $file )
+				|| ( '' !== $page && ! preg_match( '/^[a-z0-9-]+\.php(\?[a-z0-9=&_-]*)?$/i', $page ) )
+				|| ! in_array( $status, array( 'available', 'coming-soon' ), true )
+				|| '' === $title
+			) {
+				continue;
+			}
+			$apps[] = array(
+				'name'        => '' !== $short ? $short : preg_replace( '/^Reinvent (WP )?/', '', $title ),
+				'description' => isset( $item['description'] ) ? sanitize_text_field( (string) $item['description'] ) : '',
+				'file'        => $file,
+				'slug'        => $slug,
+				'page'        => $page,
+				'released'    => isset( $item['released'] ) && true === $item['released'],
+				'coming_soon' => 'coming-soon' === $status,
+				'category'    => isset( $item['category'] ) ? sanitize_text_field( (string) $item['category'] ) : '',
+				'href'        => self::product_url( isset( $item['href'] ) ? (string) $item['href'] : '' ),
+			);
+		}
+		return $apps;
+	}
+
+	/**
+	 * Absolute product page URL: "/path" is on reinventwp.com, full URLs must be http(s).
+	 *
+	 * @param string $href Link from the catalog.
+	 * @return string
+	 */
+	private static function product_url( $href ) {
+		if ( '' === $href ) {
+			return '';
+		}
+		if ( '/' === $href[0] && ( ! isset( $href[1] ) || '/' !== $href[1] ) ) {
+			$href = self::SITE_URL . $href;
+		}
+		return (string) esc_url_raw( $href, array( 'http', 'https' ) );
+	}
+
+	/**
+	 * Plugins-screen activation link. Built with add_query_arg, not wp_nonce_url: that one
+	 * returns an HTML-escaped URL ("&amp;"), which breaks once React puts it in an href.
+	 *
+	 * @param string $file Plugin file relative to wp-content/plugins.
+	 * @return string
+	 */
+	private static function activate_url( $file ) {
+		return add_query_arg(
+			array(
+				'action'   => 'activate',
+				'plugin'   => rawurlencode( $file ),
+				'_wpnonce' => wp_create_nonce( 'activate-plugin_' . $file ),
+			),
+			admin_url( 'plugins.php' )
+		);
+	}
+
+	/**
+	 * Cards for the React page: the visible apps with their state and links.
+	 *
+	 * @return array
+	 */
+	private static function apps_for_page() {
+		if ( ! function_exists( 'get_plugins' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+		$installed    = get_plugins();
+		$can_activate = current_user_can( 'activate_plugins' );
+		$can_install  = current_user_can( 'install_plugins' );
+		$cards        = array();
+		foreach ( self::catalog() as $app ) {
+			$is_installed = isset( $installed[ $app['file'] ] );
+			// Not on WordPress.org yet: only a "Coming soon" card, or nothing.
+			$coming_soon = empty( $app['released'] ) && ! $is_installed;
+			if ( $coming_soon && empty( $app['coming_soon'] ) ) {
+				continue;
+			}
+			$is_active = $is_installed && is_plugin_active( $app['file'] );
+			$cards[]   = array(
+				'slug'         => $app['slug'],
+				'name'         => $app['name'],
+				'description'  => $app['description'],
+				'category'     => $app['category'],
+				'state'        => $is_active ? 'active' : ( $is_installed ? 'inactive' : 'missing' ),
+				'version'      => $is_installed ? (string) $installed[ $app['file'] ]['Version'] : '',
+				'open_url'     => $is_active && ! empty( $app['page'] ) ? admin_url( $app['page'] ) : '',
+				'activate_url' => $is_installed && ! $is_active && $can_activate ? self::activate_url( $app['file'] ) : '',
+				'coming_soon'  => $coming_soon,
+				'install_url'  => ! $is_installed && $can_install && ! $coming_soon ? admin_url( 'plugin-install.php?tab=plugin-information&plugin=' . rawurlencode( $app['slug'] ) ) : '',
+				'learn_url'    => isset( $app['href'] ) ? (string) $app['href'] : '',
+			);
+		}
+		return $cards;
+	}
+
+	/**
+	 * Dashboard: the React page mounts here.
 	 *
 	 * @return void
 	 */
@@ -173,67 +366,9 @@ class Rwpwm_Hub {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
-		if ( ! function_exists( 'get_plugins' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/plugin.php';
-		}
-		$installed = get_plugins();
-		$apps      = array_values(
-			array_filter(
-				self::catalog(),
-				function ( $app ) use ( $installed ) {
-					return ! empty( $app['released'] ) || isset( $installed[ $app['file'] ] );
-				}
-			)
-		);
-		$active    = 0;
-		foreach ( $apps as $app ) {
-			$active += is_plugin_active( $app['file'] ) ? 1 : 0;
-		}
 		?>
-		<div class="wrap rwp-hub">
-			<div class="rwp-hub-head">
-				<div>
-					<h1><?php esc_html_e( 'Reinvent WP Apps', 'reinvent-watermark' ); ?></h1>
-					<p>
-						<?php
-						/* translators: 1: number of active apps, 2: total apps */
-						echo esc_html( sprintf( __( '%1$d of %2$d apps active on this site.', 'reinvent-watermark' ), $active, count( $apps ) ) );
-						?>
-					</p>
-				</div>
-			</div>
-			<div class="rwp-hub-grid">
-				<?php
-				foreach ( $apps as $app ) :
-					$is_installed = isset( $installed[ $app['file'] ] );
-					$is_active    = $is_installed && is_plugin_active( $app['file'] );
-					?>
-					<div class="rwp-hub-card">
-						<h2><?php echo esc_html( $app['name'] ); ?></h2>
-						<p><?php echo esc_html( $app['description'] ); ?></p>
-						<div class="rwp-hub-meta">
-							<span class="rwp-hub-tag"><?php echo esc_html( $app['category'] ); ?></span>
-							<?php if ( $is_active ) : ?>
-								<span class="rwp-hub-status is-active"><?php esc_html_e( 'Active', 'reinvent-watermark' ); ?></span>
-							<?php elseif ( $is_installed ) : ?>
-								<span class="rwp-hub-status is-inactive"><?php esc_html_e( 'Inactive', 'reinvent-watermark' ); ?></span>
-							<?php else : ?>
-								<span class="rwp-hub-status is-missing"><?php esc_html_e( 'Not installed', 'reinvent-watermark' ); ?></span>
-							<?php endif; ?>
-						</div>
-						<div>
-							<?php if ( $is_active ) : ?>
-								<a class="button button-primary" href="<?php echo esc_url( admin_url( $app['page'] ) ); ?>"><?php esc_html_e( 'Open', 'reinvent-watermark' ); ?></a>
-							<?php elseif ( $is_installed && current_user_can( 'activate_plugins' ) ) : ?>
-								<a class="button" href="<?php echo esc_url( wp_nonce_url( admin_url( 'plugins.php?action=activate&plugin=' . rawurlencode( $app['file'] ) ), 'activate-plugin_' . $app['file'] ) ); ?>"><?php esc_html_e( 'Activate', 'reinvent-watermark' ); ?></a>
-							<?php elseif ( ! $is_installed && current_user_can( 'install_plugins' ) ) : ?>
-								<a class="button" href="<?php echo esc_url( admin_url( 'plugin-install.php?tab=plugin-information&plugin=' . rawurlencode( $app['slug'] ) ) ); ?>"><?php esc_html_e( 'Install', 'reinvent-watermark' ); ?></a>
-							<?php endif; ?>
-						</div>
-					</div>
-				<?php endforeach; ?>
-			</div>
-		</div>
+		<div id="reinventwp-apps-root"></div>
+		<noscript><p><?php esc_html_e( 'The Reinvent WP Apps page needs JavaScript.', 'reinvent-watermark' ); ?></p></noscript>
 		<?php
 	}
 
@@ -248,23 +383,103 @@ class Rwpwm_Hub {
 	}
 
 	/**
-	 * Dashboard styles (hub page only), and the menu icon: WordPress dims image menu
-	 * icons, so show ours at full color, and white on the highlighted (current) item.
+	 * Where the assistant runs: "apps" on the dashboard, the plugin's slug on the own page of
+	 * a plugin that ships this class, else "" (not shown).
+	 *
+	 * @param string $hook Current admin page hook.
+	 * @return string
+	 */
+	private static function bot_page( $hook ) {
+		if ( 'toplevel_page_' . self::SLUG === $hook ) {
+			return 'apps';
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only reads which admin page is open.
+		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
+		if ( '' === $page ) {
+			return '';
+		}
+		$plugins = isset( $GLOBALS['reinventwp_bot_plugins'] ) ? (array) $GLOBALS['reinventwp_bot_plugins'] : array();
+		foreach ( self::catalog() as $app ) {
+			if ( empty( $plugins[ $app['slug'] ] ) || empty( $app['page'] ) ) {
+				continue;
+			}
+			parse_str( (string) wp_parse_url( $app['page'], PHP_URL_QUERY ), $args );
+			if ( isset( $args['page'] ) && $args['page'] === $page ) {
+				return $app['slug'];
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * A bundled file's URL version: HUB_VERSION plus its build time, since the file changes
+	 * with every plugin release while HUB_VERSION may not.
+	 *
+	 * @param string $name File name in public/hub.
+	 * @return string
+	 */
+	private static function asset_version( $name ) {
+		$file = dirname( __DIR__ ) . '/public/hub/' . $name;
+		return self::HUB_VERSION . ( file_exists( $file ) ? '.' . filemtime( $file ) : '' );
+	}
+
+	/**
+	 * The menu icon on every admin page (WordPress dims image menu icons, so show ours
+	 * at full color, and white on the highlighted item), and, when this copy owns the
+	 * menu, the React dashboard and the assistant.
 	 *
 	 * @param string $hook Current admin page hook.
 	 * @return void
 	 */
-	public static function icon_style( $hook = '' ) {
-		if ( 'toplevel_page_' . self::SLUG === $hook && ! wp_style_is( 'reinventwp-hub', 'registered' ) ) {
-			wp_register_style( 'reinventwp-hub', false, array(), self::HUB_VERSION );
-			wp_enqueue_style( 'reinventwp-hub' );
-			wp_add_inline_style( 'reinventwp-hub', '.rwp-hub-head{display:flex;align-items:center;gap:14px;margin:16px 0 20px;padding:20px 24px;border-radius:10px;color:#0b2a3d;background:linear-gradient(120deg,#e3f4f1 0%,#e6eefb 55%,#f3ecfb 100%);border:1px solid rgba(11,42,61,.08)}.rwp-hub-head h1{margin:0;padding:0;font-size:24px;font-weight:700}.rwp-hub-head p{margin:4px 0 0;opacity:.8}.rwp-hub-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}.rwp-hub-card{display:flex;flex-direction:column;gap:8px;padding:18px;background:#fff;border:1px solid #dcdcde;border-radius:8px}.rwp-hub-card h2{margin:0;font-size:16px}.rwp-hub-card p{margin:0;color:#50575e;flex:1}.rwp-hub-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}.rwp-hub-tag{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#646970}.rwp-hub-status{font-size:12px;font-weight:600}.rwp-hub-status.is-active{color:#008a20}.rwp-hub-status.is-inactive{color:#996800}.rwp-hub-status.is-missing{color:#646970}' );
-		}
+	public static function enqueue( $hook = '' ) {
 		$item = '#toplevel_page_' . self::SLUG;
 		wp_add_inline_style(
 			'admin-menu',
 			$item . ' .wp-menu-image img{width:20px;height:20px;padding:7px 0 0;opacity:1}'
 			. $item . '.wp-has-current-submenu .wp-menu-image img{filter:brightness(0) invert(1)}'
 		);
+		if ( ! self::$owner || ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		$bot_page = self::bot_page( $hook );
+		if ( '' !== $bot_page ) {
+			// React 19 + MUI, standalone: the same assistant as on reinventwp.com.
+			wp_enqueue_script( 'reinventwp-bot', plugin_dir_url( __DIR__ ) . 'public/hub/bot.js', array(), self::asset_version( 'bot.js' ), true );
+			$bot = array(
+				'surface'  => 'wp-admin',
+				'page'     => $bot_page,
+				'url'      => esc_url_raw( self::assistant_url() ),
+				'apps'     => self::apps_for_page(),
+				'shift'    => '#wpcontent',
+				// The feedback form prefills the admin's email; nothing is sent unless they press Send.
+				'feedback' => array(
+					'url'    => esc_url_raw( self::feedback_url() ),
+					'email'  => (string) wp_get_current_user()->user_email,
+					'origin' => (string) wp_parse_url( home_url(), PHP_URL_HOST ),
+				),
+			);
+			wp_add_inline_script( 'reinventwp-bot', 'window.reinventwpBot = ' . wp_json_encode( $bot ) . ';', 'before' );
+		}
+		if ( 'toplevel_page_' . self::SLUG !== $hook ) {
+			return;
+		}
+		// Refresh button: drop the cached list so it is read again below.
+		if ( isset( $_GET['refresh'], $_GET['_wpnonce'] ) && wp_verify_nonce( sanitize_key( wp_unslash( $_GET['_wpnonce'] ) ), self::REFRESH_ACTION ) ) {
+			delete_transient( self::CATALOG_TRANSIENT );
+		}
+		// React 19 + MUI, bundled (same stack as the plugins' own admin screens).
+		wp_enqueue_script( 'reinventwp-apps', plugin_dir_url( __DIR__ ) . 'public/hub/reinventwp-apps.js', array(), self::asset_version( 'reinventwp-apps.js' ), true );
+		$data = array(
+			'apps'        => self::apps_for_page(),
+			'refresh_url' => add_query_arg(
+				array(
+					'refresh'  => 1,
+					'_wpnonce' => wp_create_nonce( self::REFRESH_ACTION ),
+				),
+				admin_url( 'admin.php?page=' . self::SLUG )
+			),
+			'page_url'    => admin_url( 'admin.php?page=' . self::SLUG ),
+		);
+		wp_add_inline_script( 'reinventwp-apps', 'window.reinventwpApps = ' . wp_json_encode( $data ) . ';', 'before' );
 	}
 }
