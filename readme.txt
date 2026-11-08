@@ -4,7 +4,7 @@ Tags: watermark, image watermark, protect images, logo, photos
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.1
+Stable tag: 1.0.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -104,6 +104,10 @@ No. Everything happens on your own server.
 3. Add or remove the watermark on one image from the Media Library.
 
 == Changelog ==
+
+= 1.0.2 =
+* Fix: when two Media Library entries use the same image file (common after imports or with duplicate-media plugins), "Remove from all" now puts the clean original back for both, and the file is never watermarked twice.
+* Fix: deleting one of those entries no longer deletes the original the other entry still needs.
 
 = 1.0.1 =
 * New: describe a problem with your site on the Reinvent WP → Dashboard page or on this plugin's page, and the assistant suggests the Reinvent WP app that fixes it.

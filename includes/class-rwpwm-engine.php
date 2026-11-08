@@ -13,7 +13,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Apply and remove watermarks on one attachment's files.
  *
  * Rules: a file is only changed after its original is copied to the private folder; an image that
- * already has a watermark is restored first, so watermarks never stack.
+ * already has a watermark is restored first, so watermarks never stack. Originals are kept per file,
+ * and several attachments can point at the same file (imports, duplicate-media plugins), so a kept
+ * original is never overwritten and is only deleted when no attachment lists it any more.
  */
 class Rwpwm_Engine {
 
@@ -189,18 +191,33 @@ class Rwpwm_Engine {
 		}
 
 		// 1. Keep every original first. Stop if any copy fails, before anything is changed.
-		$kept = array();
+		// A file another attachment already watermarked has its original kept: never overwrite that
+		// copy (it is the only clean one). Put it back on the file instead, so the file is drawn once.
+		$kept   = array();
+		$copied = array();
 		foreach ( array_keys( $targets ) as $path ) {
 			$rel  = self::relative( $path );
 			$copy = $dir . '/' . $rel;
+			if ( is_file( $copy ) ) {
+				if ( ! @copy( $copy, $path ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is handled right here.
+					foreach ( $copied as $done ) {
+						wp_delete_file( $dir . '/' . $done );
+					}
+					return new WP_Error( 'rwpwm_copy', __( 'The original image couldn\'t be kept, so nothing was changed.', 'reinvent-watermark' ) );
+				}
+				clearstatcache( true, $path );
+				$kept[] = $rel;
+				continue;
+			}
 			wp_mkdir_p( dirname( $copy ) );
 			if ( ! @copy( $path, $copy ) || filesize( $copy ) !== filesize( $path ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is handled right here.
-				foreach ( $kept as $done ) {
+				foreach ( $copied as $done ) {
 					wp_delete_file( $dir . '/' . $done );
 				}
 				return new WP_Error( 'rwpwm_copy', __( 'The original image couldn\'t be kept, so nothing was changed.', 'reinvent-watermark' ) );
 			}
-			$kept[] = $rel;
+			$kept[]   = $rel;
+			$copied[] = $rel;
 		}
 		update_post_meta(
 			$id,
@@ -245,6 +262,8 @@ class Rwpwm_Engine {
 				$missing[] = $rel;
 				continue;
 			}
+			// The shared file is clean again, so it no longer has a watermark for any attachment.
+			self::release_shared( $rel, $id );
 			wp_delete_file( $copy );
 		}
 		if ( $missing ) {
@@ -269,7 +288,57 @@ class Rwpwm_Engine {
 			return;
 		}
 		foreach ( $data['files'] as $rel ) {
-			wp_delete_file( $dir . '/' . $rel );
+			if ( ! self::owners( $rel, $id ) ) {
+				wp_delete_file( $dir . '/' . $rel );
+			}
+		}
+	}
+
+	/**
+	 * Other attachments whose watermark record lists a kept file.
+	 *
+	 * @param string $rel    Kept file, relative to the uploads folder.
+	 * @param int    $except Attachment to leave out.
+	 * @return int[]
+	 */
+	private static function owners( $rel, $except ) {
+		global $wpdb;
+		$like = '%' . $wpdb->esc_like( '"' . $rel . '"' ) . '%';
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Live lookup of shared files; the result is checked exactly below.
+		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_value LIKE %s AND post_id <> %d", self::META, $like, (int) $except ) );
+		return array_values(
+			array_filter(
+				array_map( 'intval', $ids ),
+				function ( $other ) use ( $rel ) {
+					$data = get_post_meta( $other, self::META, true );
+					return is_array( $data ) && in_array( $rel, (array) ( $data['files'] ?? array() ), true );
+				}
+			)
+		);
+	}
+
+	/**
+	 * Drop a file that was just put back from the watermark records of the other attachments
+	 * that share it, and refresh their stored file sizes.
+	 *
+	 * @param string $rel    File, relative to the uploads folder.
+	 * @param int    $except Attachment whose own record the caller updates.
+	 * @return void
+	 */
+	private static function release_shared( $rel, $except ) {
+		foreach ( self::owners( $rel, $except ) as $other ) {
+			$data  = get_post_meta( $other, self::META, true );
+			$files = array_values( array_diff( (array) $data['files'], array( $rel ) ) );
+			if ( $files ) {
+				$data['files'] = $files;
+				update_post_meta( $other, self::META, $data );
+			} else {
+				delete_post_meta( $other, self::META );
+			}
+			$meta = wp_get_attachment_metadata( $other );
+			if ( is_array( $meta ) ) {
+				wp_update_attachment_metadata( $other, self::refresh_filesizes( $other, $meta ) );
+			}
 		}
 	}
 
