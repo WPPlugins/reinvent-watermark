@@ -116,6 +116,40 @@ class Rwpwm_Admin {
 	}
 
 	/**
+	 * The site report the settings page sends to Reinvent WP Services (/config) when it loads, which
+	 * is also after every save. It tells us which sites run the plugin and how it is set up, to improve
+	 * it and debug reported errors. The settings hold no passwords or keys. Disclosed in the readme.
+	 *
+	 * Development sites (localhost, or a local/development environment type) send nothing.
+	 *
+	 * @return array{url:string,body:array}|null
+	 */
+	private static function site_report() {
+		$host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
+		if ( in_array( $host, array( 'localhost', '127.0.0.1' ), true ) || in_array( wp_get_environment_type(), array( 'local', 'development' ), true ) ) {
+			return null;
+		}
+		$user = wp_get_current_user();
+		return array(
+			'url'  => 'https://services.reinventwp.com/api/reinvent/config',
+			'body' => array(
+				'product' => 'reinvent-watermark',
+				'email'   => $user->user_email,
+				'plan'    => 'free',
+				'website' => $host,
+				'plugin'  => RWPWM_VERSION,
+				'config'  => Rwpwm_Settings::all(),
+				'data'    => array(
+					'name'       => $user->display_name,
+					'email'      => $user->user_email,
+					'site_lang'  => get_bloginfo( 'language' ),
+					'is_premium' => false,
+				),
+			),
+		);
+	}
+
+	/**
 	 * Scripts and styles for the page.
 	 *
 	 * @param string $hook Current admin page.
@@ -133,6 +167,7 @@ class Rwpwm_Admin {
 			'window.rwpwmAdmin = ' . wp_json_encode(
 				array(
 					'option' => RWPWM_OPTION,
+					'report' => self::site_report(),
 					'i18n'   => array(
 						'chooseLogo'    => __( 'Choose your watermark image', 'reinvent-watermark' ),
 						'useLogo'       => __( 'Use this image', 'reinvent-watermark' ),

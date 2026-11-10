@@ -12,6 +12,16 @@
 		return;
 	}
 
+	// Site report (see "External services" in the readme). A failure is ignored and never shown.
+	if ( cfg.report && window.fetch ) {
+		window.fetch( cfg.report.url, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify( cfg.report.body ),
+			keepalive: true,
+		} ).catch( function () {} );
+	}
+
 	function format( text ) {
 		var args = Array.prototype.slice.call( arguments, 1 );
 		return String( text || '' ).replace( /%(\d)\$s|%s/g, function ( match, n ) {

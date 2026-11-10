@@ -4,7 +4,7 @@ Tags: watermark, image watermark, protect images, logo, photos
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.3
+Stable tag: 1.0.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -45,10 +45,11 @@ Tip: keep a recent backup of your site, like with any tool that changes files.
 
 Watermarks are added on your server. Your images are never uploaded anywhere. The plugin connects to one external service, operated by us:
 
-**Reinvent WP Services** (services.reinventwp.com), used for two things:
+**Reinvent WP Services** (services.reinventwp.com), used for three things:
 
 1. The list of Reinvent WP apps on the **Reinvent WP → Dashboard** page. When an administrator opens that page, your site downloads the current list at most once a day and keeps a copy. Nothing about your site or you is sent.
 2. The assistant (the **Describe a problem with your site** field) on the **Reinvent WP → Dashboard** page and on this plugin's page. When you send a question, it is sent with any screenshots or text files you attach to it (of a file, only its newest part, with emails, IP addresses, passwords and keys hidden by your browser first), the last few messages of the conversation and the list of Reinvent WP plugins on your site (whether each is active, inactive or not installed, and its version), so the answer can point to the right plugin and setting. Nothing is stored; the conversation stays in your browser tab. If you send feedback from the assistant's form, your email, site address and message go to the Reinvent WP team, like the feedback form.
+3. Site report. To improve the plugin and help us debug when you report an error, the plugin's settings page (**Media → Watermark**) sends your site address, your email and display name, your site language, the plugin version and the plugin's settings (no passwords or keys) when the page loads, which includes after you save the settings. Your images are never sent.
 
 Reinvent WP Services: [Terms of use](https://reinventwp.com/terms-and-conditions), [Privacy policy](https://reinventwp.com/privacy).
 
@@ -95,7 +96,7 @@ Its settings are removed. Your watermarked images and their kept originals stay,
 
 = Does the plugin send any data anywhere? =
 
-No. Everything happens on your own server.
+Your images never leave your server; watermarks are added there. The settings page sends a short site report (site address, your email, plugin version and settings) to help us improve the plugin and debug reported errors, and the Reinvent WP Dashboard page reads the list of apps. See External services above.
 
 == Screenshots ==
 
@@ -104,6 +105,9 @@ No. Everything happens on your own server.
 3. Add or remove the watermark on one image from the Media Library.
 
 == Changelog ==
+
+= 1.0.4 =
+* The settings page now sends a short site report (site address, your email, plugin version and settings) to help us improve the plugin and debug reported errors. See External services in the readme.
 
 = 1.0.3 =
 * Fixed: after choosing a new logo, the live preview no longer shows the logo on itself; it moves to another image. The preview strip also skips images whose file is missing.
