@@ -90,6 +90,41 @@
 		} );
 	} );
 
+	// The chosen watermark image is never a preview subject (the server leaves out the saved one;
+	// this covers a logo picked before saving, often the newest upload). Keeps six thumbnails.
+	function skipInThumbs( logoId ) {
+		var buttons = Array.prototype.slice.call( document.querySelectorAll( '.rwpwm-thumbs button' ) );
+		var shown = 0;
+		var pressedHidden = false;
+		buttons.forEach( function ( button ) {
+			var hide = parseInt( button.getAttribute( 'data-id' ), 10 ) === logoId || shown >= 6;
+			button.hidden = hide;
+			if ( ! hide ) {
+				shown++;
+			} else if ( button.getAttribute( 'aria-pressed' ) === 'true' ) {
+				pressedHidden = true;
+			}
+		} );
+		var first = buttons.filter( function ( button ) {
+			return ! button.hidden;
+		} )[ 0 ];
+		if ( pressedHidden || previewId === logoId ) {
+			buttons.forEach( function ( b ) {
+				b.setAttribute( 'aria-pressed', 'false' );
+			} );
+			if ( first ) {
+				first.setAttribute( 'aria-pressed', 'true' );
+				previewId = parseInt( first.getAttribute( 'data-id' ), 10 );
+			} else {
+				// The logo was the only image: don't leave its old preview on screen.
+				previewId = 0;
+				if ( previewImg ) {
+					previewImg.removeAttribute( 'src' );
+				}
+			}
+		}
+	}
+
 	form.addEventListener( 'input', schedulePreview );
 	form.addEventListener( 'change', function () {
 		syncType();
@@ -125,6 +160,7 @@
 					document.getElementById( 'rwpwm-image-id' ).value = item.id;
 					img.src = ( item.sizes && item.sizes.thumbnail ? item.sizes.thumbnail.url : item.url );
 					img.hidden = false;
+					skipInThumbs( item.id );
 					refreshPreview();
 				} );
 			}

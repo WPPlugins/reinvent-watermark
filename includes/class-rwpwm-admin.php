@@ -87,22 +87,32 @@ class Rwpwm_Admin {
 	}
 
 	/**
-	 * Recent images for the preview (never the watermark image itself).
+	 * Recent images for the preview: never the watermark image itself, and only images whose file
+	 * exists (a missing file would show as a broken box). One spare is kept so the page can still
+	 * show six when a newly chosen logo is among them (the script hides it).
 	 *
 	 * @param int $exclude Attachment to leave out.
 	 * @return int[]
 	 */
 	private static function preview_ids( $exclude ) {
-		return get_posts(
+		$ids = get_posts(
 			array(
 				'post_type'      => 'attachment',
 				'post_mime_type' => Rwpwm_Engine::mimes(),
 				'post_status'    => 'inherit',
-				'posts_per_page' => 6,
+				'posts_per_page' => 20,
 				'fields'         => 'ids',
 				'post__not_in'   => $exclude ? array( $exclude ) : array(), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in -- One ID on an admin page.
 			)
 		);
+		$ids = array_filter(
+			$ids,
+			static function ( $id ) {
+				$file = get_attached_file( $id );
+				return $file && file_exists( $file );
+			}
+		);
+		return array_slice( array_values( $ids ), 0, 7 );
 	}
 
 	/**
@@ -323,7 +333,7 @@ class Rwpwm_Admin {
 							<img id="rwpwm-preview-img" alt="<?php esc_attr_e( 'Preview of the watermark on your image', 'reinvent-watermark' ); ?>">
 							<div class="rwpwm-thumbs" role="group" aria-label="<?php esc_attr_e( 'Preview image', 'reinvent-watermark' ); ?>">
 								<?php foreach ( $preview as $i => $id ) : ?>
-									<button type="button" data-id="<?php echo esc_attr( (string) $id ); ?>" aria-pressed="<?php echo 0 === $i ? 'true' : 'false'; ?>"><?php echo wp_get_attachment_image( $id, array( 48, 48 ), false, array( 'loading' => 'eager' ) ); ?></button>
+									<button type="button" data-id="<?php echo esc_attr( (string) $id ); ?>" aria-pressed="<?php echo 0 === $i ? 'true' : 'false'; ?>"<?php echo $i >= 6 ? ' hidden' : ''; ?>><?php echo wp_get_attachment_image( $id, array( 48, 48 ), false, array( 'loading' => 'eager' ) ); ?></button>
 								<?php endforeach; ?>
 							</div>
 							<p class="description"><?php esc_html_e( 'Updates as you change the settings. Nothing is saved until you click Save Changes.', 'reinvent-watermark' ); ?></p>
