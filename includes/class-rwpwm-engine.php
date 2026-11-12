@@ -426,6 +426,13 @@ class Rwpwm_Engine {
 			$large = dirname( $file ) . '/' . wp_basename( $src[0] );
 			$file  = is_file( $large ) ? $large : $file;
 		}
+		// An image that already has the watermark: preview on its kept original, as a re-apply
+		// draws on it, so the old mark doesn't show beside the new one.
+		if ( $file && self::is_watermarked( $id ) ) {
+			$dir      = self::originals_dir();
+			$original = $dir ? $dir . '/' . self::relative( $file ) : '';
+			$file     = $original && is_file( $original ) ? $original : $file;
+		}
 		$image = $file && is_file( $file ) ? self::load( $file, (string) wp_get_image_mime( $file ) ) : false;
 		if ( ! $image ) {
 			return new WP_Error( 'rwpwm_load', __( 'The image couldn\'t be opened.', 'reinvent-watermark' ) );

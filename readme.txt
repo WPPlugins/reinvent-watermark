@@ -4,7 +4,7 @@ Tags: watermark, image watermark, protect images, logo, photos
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.4
+Stable tag: 1.0.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -105,6 +105,9 @@ Your images never leave your server; watermarks are added there. The settings pa
 3. Add or remove the watermark on one image from the Media Library.
 
 == Changelog ==
+
+= 1.0.5 =
+* Fixed: the live preview of an image that already has a watermark showed the old mark next to the new one. It now previews on the kept original, the same way a re-apply draws.
 
 = 1.0.4 =
 * The settings page now sends a short site report (site address, your email, plugin version and settings) to help us improve the plugin and debug reported errors. See External services in the readme.
