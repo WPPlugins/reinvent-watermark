@@ -121,7 +121,7 @@ class Rwpwm_Media {
 	 *
 	 * @param string $mode  apply or remove.
 	 * @param int[]  $ids Attachment IDs.
-	 * @return array{done:int,failed:int,errors:string[]}
+	 * @return array{done:int,failed:int,errors:array<string,array{message:string,count:int}>} Errors by code, with how many images each one skipped.
 	 */
 	public static function run( $mode, $ids ) {
 		$counts = array(
@@ -140,7 +140,14 @@ class Rwpwm_Media {
 			$meta = 'apply' === $mode ? Rwpwm_Engine::apply( $id ) : Rwpwm_Engine::remove( $id );
 			if ( is_wp_error( $meta ) ) {
 				++$counts['failed'];
-				$counts['errors'][ $meta->get_error_code() ] = $meta->get_error_message();
+				$code = $meta->get_error_code();
+				if ( ! isset( $counts['errors'][ $code ] ) ) {
+					$counts['errors'][ $code ] = array(
+						'message' => $meta->get_error_message(),
+						'count'   => 0,
+					);
+				}
+				++$counts['errors'][ $code ]['count'];
 				continue;
 			}
 			wp_update_attachment_metadata( $id, $meta );
@@ -169,7 +176,8 @@ class Rwpwm_Media {
 			'rwpwm_failed' => $counts['failed'],
 		);
 		if ( $counts['errors'] ) {
-			$args['rwpwm_error'] = rawurlencode( (string) reset( $counts['errors'] ) );
+			$first               = reset( $counts['errors'] );
+			$args['rwpwm_error'] = rawurlencode( $first['message'] );
 		}
 		wp_safe_redirect( add_query_arg( $args, remove_query_arg( array( 'rwpwm_do', 'rwpwm_done', 'rwpwm_failed', 'rwpwm_error' ), $back ) ) );
 		exit;

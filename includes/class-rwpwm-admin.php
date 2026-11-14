@@ -185,6 +185,8 @@ class Rwpwm_Admin {
 						'removedAll'    => __( 'Done: originals put back on %s images.', 'reinvent-watermark' ),
 						/* translators: %s: number of images */
 						'skipped'       => __( '%s skipped:', 'reinvent-watermark' ),
+						/* translators: 1: why images were skipped, 2: how many images */
+						'reason'        => __( '%1$s (%2$s).', 'reinvent-watermark' ),
 						'error'         => __( 'Something went wrong. Please try again.', 'reinvent-watermark' ),
 					),
 				)
@@ -280,7 +282,7 @@ class Rwpwm_Admin {
 								<th scope="row"><label for="rwpwm-color"><?php esc_html_e( 'Color and size', 'reinvent-watermark' ); ?></label></th>
 								<td>
 									<input type="text" id="rwpwm-color" class="rwpwm-color" name="<?php echo esc_attr( $name ); ?>[text_color]" value="<?php echo esc_attr( $s['text_color'] ); ?>">
-									<label><input type="number" min="1" max="20" class="small-text" name="<?php echo esc_attr( $name ); ?>[text_size]" value="<?php echo esc_attr( (string) $s['text_size'] ); ?>"> <?php esc_html_e( '% of the image width (letter height)', 'reinvent-watermark' ); ?></label>
+									<label><input type="number" min="1" max="20" class="small-text" name="<?php echo esc_attr( $name ); ?>[text_size]" value="<?php echo esc_attr( (string) $s['text_size'] ); ?>"> <?php esc_html_e( '% of the image width (letter height). Text that is too wide is made smaller to fit.', 'reinvent-watermark' ); ?></label>
 								</td>
 							</tr>
 							<tr class="rwpwm-image-only">

@@ -117,9 +117,10 @@ class Rwpwm_Engine {
 	 * @param int   $id       Attachment ID.
 	 * @param array $meta     Attachment metadata.
 	 * @param array $settings Settings.
+	 * @param bool  $on_disk  Only files that exist (false: every size the settings pick, found or not).
 	 * @return array<string,string> Absolute path => size name.
 	 */
-	public static function targets( $id, $meta, $settings ) {
+	public static function targets( $id, $meta, $settings, $on_disk = true ) {
 		$file = get_attached_file( $id );
 		if ( ! $file || ! is_array( $meta ) ) {
 			return array();
@@ -139,6 +140,9 @@ class Rwpwm_Engine {
 			if ( ! isset( $targets[ $path ] ) ) {
 				$targets[ $path ] = $name;
 			}
+		}
+		if ( ! $on_disk ) {
+			return $targets;
 		}
 		return array_filter(
 			$targets,
@@ -182,6 +186,9 @@ class Rwpwm_Engine {
 		}
 
 		$targets = self::targets( $id, $meta, $settings );
+		if ( ! $targets && self::targets( $id, $meta, $settings, false ) ) {
+			return new WP_Error( 'rwpwm_file_missing', __( 'The image file is missing from the uploads folder.', 'reinvent-watermark' ) );
+		}
 		if ( ! $targets ) {
 			return new WP_Error( 'rwpwm_too_small', __( 'No size of this image is big enough to watermark.', 'reinvent-watermark' ) );
 		}
@@ -397,6 +404,18 @@ class Rwpwm_Engine {
 		$box  = @imagettfbbox( $pt, 0, $font, $text ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Handled: nothing is drawn or saved.
 		if ( ! is_array( $box ) ) {
 			return false;
+		}
+		// Text wider (or taller) than the image inside its margins is made smaller, so it never runs off the edge.
+		$fit_w = $w - 2 * $margin - max( 1, (int) round( $px / 24 ) );
+		$fit_h = $h - 2 * $margin - max( 1, (int) round( $px / 24 ) );
+		$scale = min( 1, $fit_w / max( 1, max( $box[2], $box[4] ) - min( $box[0], $box[6] ) ), $fit_h / max( 1, max( $box[1], $box[3] ) - min( $box[5], $box[7] ) ) );
+		if ( $scale < 1 && $scale > 0 ) {
+			$px  = $px * $scale;
+			$pt  = $px * 0.75;
+			$box = @imagettfbbox( $pt, 0, $font, $text ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Handled: nothing is drawn or saved.
+			if ( ! is_array( $box ) ) {
+				return false;
+			}
 		}
 		$min_x         = min( $box[0], $box[6] );
 		$min_y         = min( $box[5], $box[7] );

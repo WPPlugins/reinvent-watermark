@@ -211,7 +211,7 @@
 				done += res.done;
 				checked += res.checked;
 				( res.errors || [] ).forEach( function ( e ) {
-					errors[ e ] = true;
+					errors[ e.message ] = ( errors[ e.message ] || 0 ) + e.count;
 				} );
 				bar.firstElementChild.style.width = Math.min( 100, Math.round( ( checked / Math.max( 1, target ) ) * 100 ) ) + '%';
 				status.textContent = format( t.progress, done, checked );
@@ -233,10 +233,15 @@
 			bar.firstElementChild.style.width = '100%';
 			if ( ! failed ) {
 				var message = format( action === 'remove' ? t.removedAll : t.appliedAll, done );
-				var skipped = checked - done;
+				// Each reason once, with how many images it skipped: "2 skipped: The image file is missing… (2)."
 				var reasons = Object.keys( errors );
-				if ( skipped > 0 && reasons.length ) {
-					message += ' ' + format( t.skipped, skipped ) + ' ' + reasons.join( ' ' );
+				var skipped = reasons.reduce( function ( sum, reason ) {
+					return sum + errors[ reason ];
+				}, 0 );
+				if ( skipped > 0 ) {
+					message += ' ' + format( t.skipped, skipped ) + ' ' + reasons.map( function ( reason ) {
+						return format( t.reason, reason.replace( /\.$/, '' ), errors[ reason ] );
+					} ).join( ' ' );
 				}
 				status.textContent = message;
 			}

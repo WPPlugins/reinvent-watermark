@@ -4,7 +4,7 @@ Tags: watermark, image watermark, protect images, logo, photos
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.5
+Stable tag: 1.0.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -105,6 +105,10 @@ Your images never leave your server; watermarks are added there. The settings pa
 3. Add or remove the watermark on one image from the Media Library.
 
 == Changelog ==
+
+= 1.0.6 =
+* Fixed: a big text size could make the text wider than the photo, so it ran off the edge. Text that doesn't fit is now made smaller to fit inside the margins, in the preview too.
+* Fixed: "Watermark all images" said an image was too small when its file was missing from the uploads folder. It now says the file is missing, and the summary shows how many images each reason skipped.
 
 = 1.0.5 =
 * Fixed: the live preview of an image that already has a watermark showed the old mark next to the new one. It now previews on the kept original, the same way a re-apply draws.
