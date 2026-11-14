@@ -4,7 +4,7 @@ Tags: watermark, image watermark, protect images, logo, photos
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.6
+Stable tag: 1.0.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -105,6 +105,9 @@ Your images never leave your server; watermarks are added there. The settings pa
 3. Add or remove the watermark on one image from the Media Library.
 
 == Changelog ==
+
+= 1.0.7 =
+* The Reinvent WP → Dashboard page is new: the plugins every site needs first, the rest of our plugins by category, and your installed apps.
 
 = 1.0.6 =
 * Fixed: a big text size could make the text wider than the photo, so it ran off the edge. Text that doesn't fit is now made smaller to fit inside the margins, in the preview too.
