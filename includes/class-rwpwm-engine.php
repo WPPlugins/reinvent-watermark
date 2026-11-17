@@ -30,6 +30,14 @@ class Rwpwm_Engine {
 	const KEY_OPTION = 'rwpwm_folder_key';
 
 	/**
+	 * Attachments whose watermark went away because a file they share was put back
+	 * for another attachment (their originals are back too). The bulk tool counts them.
+	 *
+	 * @var int[]
+	 */
+	public static $released = array();
+
+	/**
 	 * Image types we can safely rewrite with GD.
 	 *
 	 * @return string[]
@@ -341,6 +349,7 @@ class Rwpwm_Engine {
 				update_post_meta( $other, self::META, $data );
 			} else {
 				delete_post_meta( $other, self::META );
+				self::$released[] = (int) $other;
 			}
 			$meta = wp_get_attachment_metadata( $other );
 			if ( is_array( $meta ) ) {

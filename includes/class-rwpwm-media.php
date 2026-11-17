@@ -130,6 +130,7 @@ class Rwpwm_Media {
 			'errors' => array(),
 		);
 		$logo   = (int) Rwpwm_Settings::all()['image_id'];
+		Rwpwm_Engine::$released = array();
 		foreach ( $ids as $id ) {
 			if ( ! current_user_can( 'edit_post', $id ) || ! Rwpwm_Engine::can_watermark( $id ) || ( 'apply' === $mode && $id === $logo ) ) {
 				continue;
@@ -152,6 +153,11 @@ class Rwpwm_Media {
 			}
 			wp_update_attachment_metadata( $id, $meta );
 			++$counts['done'];
+		}
+		// Images that share files with one just restored got their originals back with it: count them too,
+		// so "Remove from all" ends with the number the confirm promised.
+		if ( 'remove' === $mode ) {
+			$counts['done'] += count( array_unique( Rwpwm_Engine::$released ) );
 		}
 		return $counts;
 	}
