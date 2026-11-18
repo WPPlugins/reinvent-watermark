@@ -257,6 +257,253 @@
 		} );
 	} );
 
+	// Reinvent WP Assistant (bot.js) page tools: read and change the settings listed in includes/assistant-settings.json
+	// (cfg.assistant). The same two tools are WordPress abilities (includes/class-rwpwm-abilities.php), which AI Agent
+	// offers on every other admin page; on this page bot.js uses these, which show the change on the page.
+	var assistant = cfg.assistant;
+
+	// One change the assistant asks for: the value to save, or an Error with a short reason (the assistant is told it).
+	function checkChange( key, value ) {
+		var setting = assistant.settings.filter( function ( item ) {
+			return item.key === key;
+		} )[ 0 ];
+		if ( ! setting ) {
+			throw new Error( '"' + String( key ) + '" isn\'t a setting the assistant can change.' );
+		}
+		var ok;
+		switch ( setting.type ) {
+			case 'boolean':
+				ok = typeof value === 'boolean';
+				break;
+			case 'number':
+				ok = Number.isInteger( value ) && value >= setting.min && value <= setting.max && ( value - setting.min ) % ( setting.step || 1 ) === 0;
+				break;
+			case 'choice':
+				ok = setting.options.indexOf( value ) !== -1;
+				break;
+			case 'list':
+				ok = Array.isArray( value ) && value.length > 0 && value.every( function ( item ) {
+					return setting.options.indexOf( item ) !== -1;
+				} );
+				value = ok ? value.filter( function ( item, i ) {
+					return value.indexOf( item ) === i;
+				} ) : value;
+				break;
+			case 'text':
+				ok = typeof value === 'string' && Array.from( value ).length <= setting.max;
+				break;
+			case 'color':
+				ok = typeof value === 'string' && /^#([0-9a-f]{3}){1,2}$/i.test( value );
+				break;
+		}
+		if ( ! ok ) {
+			var need = {
+				boolean: 'true or false',
+				number: 'a whole number from ' + setting.min + ' to ' + setting.max + ( setting.step > 1 ? ' in steps of ' + setting.step : '' ),
+				choice: 'one of: ' + ( setting.options || [] ).join( ', ' ),
+				list: 'a list of at least one of: ' + ( setting.options || [] ).join( ', ' ),
+				text: 'text of at most ' + setting.max + ' characters',
+				color: 'a hex color like #ffffff',
+			};
+			throw new Error( setting.key + ' needs ' + ( need[ setting.type ] || 'a known type' ) + '.' );
+		}
+		return { setting: setting, value: value };
+	}
+
+	// The changes as a list (the assistant may send one change on its own).
+	function changesOf( input ) {
+		var raw = input && input.changes;
+		var list = Array.isArray( raw ) ? raw : ( input && typeof input === 'object' && 'key' in input ? [ input ] : [] );
+		return list.filter( function ( item ) {
+			return item && typeof item === 'object' && 'key' in item;
+		} );
+	}
+
+	function showValue( value ) {
+		if ( typeof value === 'boolean' ) {
+			return value ? 'on' : 'off';
+		}
+		if ( Array.isArray( value ) ) {
+			return value.length ? value.join( ', ' ) : 'none';
+		}
+		return value === null || value === undefined || value === '' ? 'not set' : String( value );
+	}
+
+	// Saves through the Save button's own path (options.php with the form's nonce and the plugin's sanitizing), with the
+	// saved settings plus only these changes, so edits the admin hasn't saved yet stay as they are.
+	function saveChanges( changes ) {
+		var next = Object.assign( {}, assistant.saved, changes );
+		var data = new FormData();
+		[ 'option_page', 'action', '_wpnonce', '_wp_http_referer' ].forEach( function ( name ) {
+			var field = form.querySelector( 'input[name="' + name + '"]' );
+			if ( field ) {
+				data.append( name, field.value );
+			}
+		} );
+		Object.keys( next ).forEach( function ( key ) {
+			var value = next[ key ];
+			if ( key === 'sizes' ) {
+				// An empty saved list means "the default sizes": leave it unsent so it stays that way.
+				if ( value.length ) {
+					data.append( cfg.option + '[sizes_submitted]', '1' );
+					value.forEach( function ( size ) {
+						data.append( cfg.option + '[sizes][]', size );
+					} );
+				}
+			} else if ( typeof value !== 'boolean' || value ) {
+				data.append( cfg.option + '[' + key + ']', value === true ? '1' : String( value ) );
+			}
+		} );
+		// options.php answers a save with a redirect back to this page; a refused nonce or capability is an error page.
+		return window.fetch( form.getAttribute( 'action' ), { method: 'POST', body: data, credentials: 'same-origin', redirect: 'manual' } ).then( function ( res ) {
+			if ( res.type !== 'opaqueredirect' ) {
+				throw new Error( 'Saving the settings failed.' );
+			}
+			assistant.saved = next;
+		} );
+	}
+
+	// Shows a saved value in its form field.
+	function showOnPage( key, value ) {
+		var name = cfg.option + '[' + key + ']';
+		if ( key === 'sizes' ) {
+			form.querySelectorAll( 'input[name="' + name + '[]"]' ).forEach( function ( box ) {
+				box.checked = value.indexOf( box.value ) !== -1;
+			} );
+			return;
+		}
+		form.querySelectorAll( '[name="' + name + '"]' ).forEach( function ( field ) {
+			if ( field.type === 'radio' ) {
+				field.checked = field.value === value;
+			} else if ( field.type === 'checkbox' ) {
+				field.checked = !! value;
+			} else {
+				field.value = value;
+			}
+		} );
+		if ( key === 'text_color' && $ && $.fn.wpColorPicker ) {
+			$( '.rwpwm-color' ).wpColorPicker( 'color', value );
+		}
+		if ( key === 'opacity' && opacity ) {
+			opacity.nextElementSibling.textContent = value + '%';
+		}
+	}
+
+	var tools = assistant ? [
+		{
+			name: 'reinvent-watermark/get-settings',
+			label: 'Get Watermark settings',
+			description: 'Watermark settings on this site that you can change: each with its key, label, what it does (about), where it is on this page, current saved value and allowed values. The watermark image itself is not included (the admin chooses it with Choose image). Call this before set-settings; once you know the keys, pass `keys` to get only those (smaller).',
+			input_schema: {
+				type: 'object',
+				properties: { keys: { type: 'array', items: { type: 'string' }, description: 'Only these settings (keys from an earlier get-settings). Leave out for all.' } },
+			},
+			readonly: true,
+			destructive: false,
+			run: function ( input ) {
+				var only = input && Array.isArray( input.keys ) ? input.keys : [];
+				return {
+					settings: assistant.settings.filter( function ( setting ) {
+						return ! only.length || only.indexOf( setting.key ) !== -1;
+					} ).map( function ( setting ) {
+						var item = { key: setting.key, label: setting.label, about: setting.about };
+						if ( setting.where ) {
+							item.where = setting.where;
+						}
+						item.type = setting.type;
+						item.value = assistant.values[ setting.key ];
+						[ 'options', 'option_info', 'min', 'max', 'step' ].forEach( function ( field ) {
+							if ( setting[ field ] !== undefined ) {
+								item[ field ] = setting[ field ];
+							}
+						} );
+						return item;
+					} ),
+				};
+			},
+		},
+		{
+			name: 'reinvent-watermark/set-settings',
+			label: 'Set Watermark settings',
+			description: 'Change Watermark settings and save them. Send every change in `changes`: a key from get-settings and its new value (true/false, a whole number in range, one of the options, text, a hex color, or for sizes the whole new list). New settings apply to images watermarked from now on; images that already have a watermark keep it until the admin runs Watermark all images. The admin approves first; this page shows the change at once.',
+			input_schema: {
+				type: 'object',
+				properties: {
+					changes: {
+						type: 'array',
+						items: {
+							type: 'object',
+							properties: {
+								key: { type: 'string', description: 'A key from get-settings.' },
+								value: { type: [ 'boolean', 'number', 'string', 'array' ], items: { type: 'string' }, description: 'The new value.' },
+							},
+							required: [ 'key', 'value' ],
+						},
+					},
+				},
+				required: [ 'changes' ],
+			},
+			readonly: false,
+			destructive: false,
+			// The Approve card: each setting, from its value now to the new one.
+			approval: function ( input ) {
+				return [ 'Change and save these Watermark settings:' ].concat( changesOf( input ).map( function ( change ) {
+					try {
+						var checked = checkChange( change.key, change.value );
+						return '• ' + checked.setting.label + ': ' + showValue( assistant.values[ checked.setting.key ] ) + ' → ' + showValue( checked.value );
+					} catch ( e ) {
+						return '• ' + String( change.key ) + ': ' + showValue( change.value );
+					}
+				} ) ).join( '\n' );
+			},
+			run: function ( input ) {
+				var asked = changesOf( input );
+				if ( ! asked.length ) {
+					return Promise.reject( new Error( 'No changes were given.' ) );
+				}
+				var checked;
+				try {
+					checked = asked.map( function ( change ) {
+						return checkChange( change.key, change.value );
+					} );
+				} catch ( e ) {
+					return Promise.reject( e );
+				}
+				var changes = {};
+				checked.forEach( function ( item ) {
+					changes[ item.setting.key ] = item.value;
+				} );
+				if ( changes.type === 'image' && ! parseInt( assistant.saved.image_id, 10 ) ) {
+					return Promise.reject( new Error( 'No watermark image is chosen yet. The admin chooses it on this page (Choose image, then Save Changes); until then the type stays text.' ) );
+				}
+				return saveChanges( changes ).then( function () {
+					var changed = Object.keys( changes ).map( function ( key ) {
+						var from = assistant.values[ key ];
+						assistant.values[ key ] = changes[ key ];
+						showOnPage( key, changes[ key ] );
+						return { key: key, from: from, to: changes[ key ] };
+					} );
+					syncType();
+					schedulePreview();
+					return { saved: true, changed: changed };
+				} );
+			},
+		},
+	] : [];
+
+	// bot.js may load before or after this script.
+	var registered = false;
+	function registerTools() {
+		var api = window.reinventwpBotApi;
+		if ( registered || ! tools.length || ! api || ! api.registerPage ) {
+			return;
+		}
+		api.registerPage( { app: 'reinvent-watermark', tools: tools } );
+		registered = true;
+	}
+	registerTools();
+	window.addEventListener( 'reinventwp-bot:ready', registerTools );
+
 	syncType();
 	refreshPreview();
 	if ( stats ) {

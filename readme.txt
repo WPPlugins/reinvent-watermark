@@ -4,7 +4,7 @@ Tags: watermark, image watermark, protect images, logo, photos
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.8
+Stable tag: 1.0.9
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -105,6 +105,9 @@ Your images never leave your server; watermarks are added there. The settings pa
 3. Add or remove the watermark on one image from the Media Library.
 
 == Changelog ==
+
+= 1.0.9 =
+* The Reinvent WP Assistant can now read and change Watermark settings for you (you approve every change): on the Watermark page, and on every admin page when AI Agent is active.
 
 = 1.0.8 =
 * Fixed: "Remove from all" could report fewer images than it promised (for example 32 of 34) when two images share the same files. Those images got their originals back too; they are now counted.

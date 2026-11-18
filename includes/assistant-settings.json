@@ -1,0 +1,123 @@
+{
+  "_about": "Settings the Reinvent WP Assistant may read and change: the page tools in public/rwpwm-admin.js and the WordPress abilities in includes/class-rwpwm-abilities.php (which also passes this list to the page). Anything not listed (the watermark image, which needs the media picker) is never changed by the assistant. \"about\" is what the setting does, \"default\" its value on a new install, \"option_info\" what each option means. Types: boolean, number (min, max, optional step), choice and list (options; a list needs at least one), text (max characters), color (#rrggbb). The sizes list takes its options from the image sizes registered on the site.",
+  "settings": [
+    {
+      "key": "type",
+      "label": "Watermark type",
+      "where": "Your watermark › Type",
+      "type": "choice",
+      "options": ["text", "image"],
+      "about": "Draw a line of text or an image (logo) on the photos. The image itself is chosen on the Watermark page with the Choose image button; switching to image only works once one is chosen there.",
+      "default": "text",
+      "option_info": {
+        "text": "A line of text (the Text setting)",
+        "image": "The image or logo chosen on the Watermark page"
+      }
+    },
+    {
+      "key": "text",
+      "label": "Watermark text",
+      "where": "Your watermark › Text",
+      "type": "text",
+      "max": 120,
+      "about": "The text drawn on the photos when the type is text. Empty means \"©\" and the site name.",
+      "default": "empty (© and the site name)"
+    },
+    {
+      "key": "text_color",
+      "label": "Text color",
+      "where": "Your watermark › Color and size",
+      "type": "color",
+      "about": "Color of the text watermark, as a hex color like #ffffff.",
+      "default": "#ffffff"
+    },
+    {
+      "key": "text_size",
+      "label": "Text size (% of the image width)",
+      "where": "Your watermark › Color and size",
+      "type": "number",
+      "min": 1,
+      "max": 20,
+      "about": "Letter height of the text watermark, in % of the image width. Text that is too wide is made smaller to fit.",
+      "default": "4"
+    },
+    {
+      "key": "image_size",
+      "label": "Image watermark size (% of the image width)",
+      "where": "Your watermark › Size",
+      "type": "number",
+      "min": 5,
+      "max": 100,
+      "about": "Width of the image (logo) watermark, in % of the photo's width. Only used when the type is image.",
+      "default": "20"
+    },
+    {
+      "key": "position",
+      "label": "Position",
+      "where": "Placement › Position",
+      "type": "choice",
+      "options": ["top-left", "top-center", "top-right", "center-left", "center", "center-right", "bottom-left", "bottom-center", "bottom-right"],
+      "about": "Where on the photo the watermark goes.",
+      "default": "bottom-right",
+      "option_info": {
+        "top-left": "Top left",
+        "top-center": "Top center",
+        "top-right": "Top right",
+        "center-left": "Middle left",
+        "center": "Center",
+        "center-right": "Middle right",
+        "bottom-left": "Bottom left",
+        "bottom-center": "Bottom center",
+        "bottom-right": "Bottom right"
+      }
+    },
+    {
+      "key": "margin",
+      "label": "Distance from the edge (% of the image width)",
+      "where": "Placement › Distance from the edge",
+      "type": "number",
+      "min": 0,
+      "max": 20,
+      "about": "Space between the watermark and the edge of the photo, in % of the image width.",
+      "default": "3"
+    },
+    {
+      "key": "opacity",
+      "label": "Opacity (%)",
+      "where": "Placement › Opacity",
+      "type": "number",
+      "min": 5,
+      "max": 100,
+      "step": 5,
+      "about": "How solid the watermark is: 100 is fully solid, lower values let the photo show through. In steps of 5.",
+      "default": "70"
+    },
+    {
+      "key": "on_upload",
+      "label": "Watermark new uploads",
+      "where": "Which images › New uploads",
+      "type": "boolean",
+      "about": "Add the watermark to every image uploaded from now on. Images already in the library change only with Watermark all images on the Watermark page.",
+      "default": "off"
+    },
+    {
+      "key": "sizes",
+      "label": "Image sizes that get the watermark",
+      "where": "Which images › Sizes",
+      "type": "list",
+      "options": [],
+      "about": "Which sizes of each image get the watermark: \"full\" is the image visitors see when they open or download it, the others are the resized copies WordPress makes. Small sizes like thumbnails usually look better without one. Send the whole new list.",
+      "default": "full and every size at least 768px wide"
+    },
+    {
+      "key": "min_width",
+      "label": "Skip images narrower than (px)",
+      "where": "Which images › Skip images narrower than",
+      "type": "number",
+      "min": 0,
+      "max": 5000,
+      "about": "Images and sizes narrower than this many pixels never get a watermark (icons, small graphics). 0 skips none.",
+      "default": "300"
+    }
+  ]
+}

@@ -166,9 +166,11 @@ class Rwpwm_Admin {
 			'rwpwm-admin',
 			'window.rwpwmAdmin = ' . wp_json_encode(
 				array(
-					'option' => RWPWM_OPTION,
-					'report' => self::site_report(),
-					'i18n'   => array(
+					'option'    => RWPWM_OPTION,
+					'report'    => self::site_report(),
+					// The Reinvent WP Assistant's page tools: the allowlist (includes/assistant-settings.json) and the values.
+					'assistant' => Rwpwm_Abilities::page_data(),
+					'i18n'      => array(
 						'chooseLogo'    => __( 'Choose your watermark image', 'reinvent-watermark' ),
 						'useLogo'       => __( 'Use this image', 'reinvent-watermark' ),
 						/* translators: 1: images with a watermark, 2: all images */
