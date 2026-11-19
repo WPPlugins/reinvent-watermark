@@ -30,7 +30,7 @@ class Rwpwm_Hub {
 	/**
 	 * Bump when the menu or dashboard changes; the highest version wins.
 	 */
-	const HUB_VERSION = '2.3.0';
+	const HUB_VERSION = '2.5.0';
 
 	/**
 	 * Top-level menu slug shared by all Reinvent WP plugins.
@@ -58,9 +58,15 @@ class Rwpwm_Hub {
 	const REFRESH_ACTION = 'reinventwp_apps_refresh';
 
 	/**
-	 * admin-post action of the Deactivate button (hub 2.3.0+): deactivates an app and comes back here.
+	 * The admin-post action of the Deactivate button (hub 2.3.0+): deactivates an app and comes back here.
 	 */
 	const DEACTIVATE_ACTION = 'reinventwp_apps_deactivate';
+
+	/**
+	 * The admin-post action of the Activate button (hub 2.5.0+): activates an app and comes back here, without the app's
+	 * own "open it after activation" redirect (that one stays for the Plugins screen).
+	 */
+	const ACTIVATE_ACTION = 'reinventwp_apps_activate';
 
 	/**
 	 * Whether this copy registered the menu (and so owns the dashboard).
@@ -85,19 +91,29 @@ class Rwpwm_Hub {
 		// Every copy registers it (admin-post.php doesn't build the menu, so the owner isn't known there); the first one
 		// to run handles the request and exits.
 		add_action( 'admin_post_' . self::DEACTIVATE_ACTION, array( __CLASS__, 'deactivate' ) );
+		add_action( 'admin_post_' . self::ACTIVATE_ACTION, array( __CLASS__, 'activate' ) );
 	}
 
 	/**
-	 * The Deactivate button: deactivates one app of the catalog, then goes back to the dashboard, or to the
-	 * Plugins screen when no Reinvent WP app is left active (the dashboard goes with the last one).
+	 * The app an Activate or Deactivate request is for, after its nonce and the user's right are checked. The page sends
+	 * these in the background (`format=json`) and gets a JSON error back; a plain link gets the WordPress error page.
 	 *
-	 * @return void
+	 * @param string $action     ACTIVATE_ACTION or DEACTIVATE_ACTION.
+	 * @param string $capability activate_plugin or deactivate_plugin.
+	 * @return array{slug:string,file:string,json:bool}
 	 */
-	public static function deactivate() {
+	private static function app_request( $action, $capability ) {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Checked right below, per app.
 		$slug = isset( $_GET['app'] ) ? sanitize_key( wp_unslash( $_GET['app'] ) ) : '';
-		check_admin_referer( self::DEACTIVATE_ACTION . '_' . $slug );
-		if ( ! function_exists( 'deactivate_plugins' ) ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks the answer's format.
+		$json = isset( $_GET['format'] ) && 'json' === $_GET['format'];
+		if ( $json && ! check_ajax_referer( $action . '_' . $slug, '_wpnonce', false ) ) {
+			wp_send_json_error( array( 'message' => __( 'This page is out of date. Reload it and try again.', 'reinvent-watermark' ) ), 403 );
+		}
+		if ( ! $json ) {
+			check_admin_referer( $action . '_' . $slug );
+		}
+		if ( ! function_exists( 'activate_plugin' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		}
 		$file = '';
@@ -106,19 +122,148 @@ class Rwpwm_Hub {
 				$file = $app['file'];
 			}
 		}
-		if ( '' === $file || ! is_plugin_active( $file ) || ! current_user_can( 'deactivate_plugin', $file ) ) {
-			wp_die( esc_html__( 'Sorry, you are not allowed to deactivate this plugin.', 'reinvent-watermark' ), '', array( 'response' => 403 ) );
+		if ( '' === $file || ! current_user_can( $capability, $file ) ) {
+			self::fail( $json, __( 'Sorry, you are not allowed to change this plugin.', 'reinvent-watermark' ), 403 );
 		}
-		deactivate_plugins( $file );
+		return array(
+			'slug' => $slug,
+			'file' => $file,
+			'json' => $json,
+		);
+	}
+
+	/**
+	 * Stops with an error: JSON for the page, the WordPress error page for a plain link.
+	 *
+	 * @param bool   $json    Answer with JSON.
+	 * @param string $message Message.
+	 * @param int    $status  HTTP status.
+	 * @return void
+	 */
+	private static function fail( $json, $message, $status = 500 ) {
+		if ( $json ) {
+			wp_send_json_error( array( 'message' => $message ), $status );
+		}
+		wp_die(
+			esc_html( $message ),
+			'',
+			array(
+				'response'  => (int) $status,
+				'back_link' => true,
+			)
+		);
+	}
+
+	/**
+	 * The page's card for one app, as it is now.
+	 *
+	 * @param string $slug App slug.
+	 * @return array|null
+	 */
+	private static function card( $slug ) {
+		foreach ( self::apps_for_page() as $card ) {
+			if ( $card['slug'] === $slug ) {
+				return $card;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The "open the plugin after activation" flags in the options table: every Reinvent WP plugin's
+	 * `<prefix>_do_activation_redirect` and Freemius' `fs_<type>_<slug>_activated` transient.
+	 *
+	 * @return string[] Option names.
+	 */
+	private static function activation_flags() {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- A one-off lookup of option names around one activation.
+		return (array) $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
+				'%' . $wpdb->esc_like( '_do_activation_redirect' ),
+				$wpdb->esc_like( '_transient_fs_' ) . '%' . $wpdb->esc_like( '_activated' )
+			)
+		);
+	}
+
+	/**
+	 * The Activate button: activates one app of the catalog. The page calls it in the background (`format=json`) and
+	 * gets the app's new card back, so the card shows Open and Deactivate without a reload; the flags the activation
+	 * set to open the plugin on the next page load are removed. Without JavaScript it comes back to the dashboard with
+	 * `activate-multi`, WordPress' bulk-activation flag, which every Reinvent WP plugin and Freemius read as "don't
+	 * open the plugin". The Plugins screen keeps the plugins' own redirect.
+	 *
+	 * @return void
+	 */
+	public static function activate() {
+		$request = self::app_request( self::ACTIVATE_ACTION, 'activate_plugin' );
+		$before  = $request['json'] ? self::activation_flags() : array();
+		$result  = activate_plugin( $request['file'] );
+		// Output during activation (a notice, a stray space) doesn't stop it; WordPress still activates the plugin.
+		if ( is_wp_error( $result ) && 'unexpected_output' !== $result->get_error_code() ) {
+			self::fail( $request['json'], $result->get_error_message() );
+		}
+		if ( ! $request['json'] ) {
+			wp_safe_redirect( admin_url( 'admin.php?page=' . self::SLUG . '&activate-multi=true' ) );
+			exit;
+		}
+		foreach ( array_diff( self::activation_flags(), $before ) as $flag ) {
+			if ( 0 === strpos( $flag, '_transient_' ) ) {
+				delete_transient( substr( $flag, strlen( '_transient_' ) ) );
+			} else {
+				delete_option( $flag );
+			}
+		}
+		wp_send_json_success( array( 'app' => self::card( $request['slug'] ) ) );
+	}
+
+	/**
+	 * The Deactivate button: deactivates one app of the catalog. In the background (`format=json`) the page gets the
+	 * app's new card back, or `reload` with the Plugins screen when no Reinvent WP app is left active (the dashboard
+	 * goes with the last one). A plain link goes back to the dashboard, or to the Plugins screen in that case.
+	 *
+	 * @return void
+	 */
+	public static function deactivate() {
+		$request = self::app_request( self::DEACTIVATE_ACTION, 'deactivate_plugin' );
+		if ( is_plugin_active( $request['file'] ) ) {
+			deactivate_plugins( $request['file'] );
+		}
 
 		$still_active = false;
 		foreach ( self::catalog() as $app ) {
-			if ( $app['file'] !== $file && is_plugin_active( $app['file'] ) ) {
+			if ( $app['file'] !== $request['file'] && is_plugin_active( $app['file'] ) ) {
 				$still_active = true;
 			}
 		}
-		wp_safe_redirect( $still_active ? admin_url( 'admin.php?page=' . self::SLUG ) : admin_url( 'plugins.php?deactivate=true' ) );
+		$back = $still_active ? admin_url( 'admin.php?page=' . self::SLUG ) : admin_url( 'plugins.php?deactivate=true' );
+		if ( $request['json'] ) {
+			wp_send_json_success( $still_active ? array( 'app' => self::card( $request['slug'] ) ) : array( 'reload' => $back ) );
+		}
+		wp_safe_redirect( $back );
 		exit;
+	}
+
+	/**
+	 * The site's Suite Pass for the badge next to the title: when it ends and how many sites it covers. Read from
+	 * `reinventwp_suite_pass`, which Text to Speech and AI Agent save when the key is activated; the key and the signing
+	 * secret in it never leave PHP. Null when the site has no Suite Pass.
+	 *
+	 * @return array|null { expires_at: ISO date or null (no end date), expired: bool, sites: int|null }
+	 */
+	private static function suite_pass() {
+		$saved   = get_option( 'reinventwp_suite_pass' );
+		$license = is_array( $saved ) && ! empty( $saved['success'] ) && isset( $saved['license'] ) && is_array( $saved['license'] ) ? $saved['license'] : null;
+		if ( ! $license || 'suite' !== ( $license['source'] ?? '' ) ) {
+			return null;
+		}
+		$ends = empty( $license['expires_at'] ) ? false : strtotime( (string) $license['expires_at'] );
+		return array(
+			'expires_at' => $ends ? gmdate( 'c', $ends ) : null,
+			'expired'    => $ends && $ends < time(),
+			'sites'      => isset( $license['quota'] ) && is_numeric( $license['quota'] ) ? (int) $license['quota'] : null,
+		);
 	}
 
 	/**
@@ -366,20 +511,20 @@ class Rwpwm_Hub {
 	}
 
 	/**
-	 * Plugins-screen activation link. Built with add_query_arg, not wp_nonce_url: that one
+	 * The Activate button's link (see activate()). Built with add_query_arg, not wp_nonce_url: that one
 	 * returns an HTML-escaped URL ("&amp;"), which breaks once React puts it in an href.
 	 *
-	 * @param string $file Plugin file relative to wp-content/plugins.
+	 * @param string $slug App slug.
 	 * @return string
 	 */
-	private static function activate_url( $file ) {
+	private static function activate_url( $slug ) {
 		return add_query_arg(
 			array(
-				'action'   => 'activate',
-				'plugin'   => rawurlencode( $file ),
-				'_wpnonce' => wp_create_nonce( 'activate-plugin_' . $file ),
+				'action'   => self::ACTIVATE_ACTION,
+				'app'      => $slug,
+				'_wpnonce' => wp_create_nonce( self::ACTIVATE_ACTION . '_' . $slug ),
 			),
-			admin_url( 'plugins.php' )
+			admin_url( 'admin-post.php' )
 		);
 	}
 
@@ -430,7 +575,7 @@ class Rwpwm_Hub {
 				'state'          => $is_active ? 'active' : ( $is_installed ? 'inactive' : 'missing' ),
 				'version'        => $is_installed ? (string) $installed[ $app['file'] ]['Version'] : '',
 				'open_url'       => $is_active && ! empty( $app['page'] ) ? admin_url( $app['page'] ) : '',
-				'activate_url'   => $is_installed && ! $is_active && $can_activate ? self::activate_url( $app['file'] ) : '',
+				'activate_url'   => $is_installed && ! $is_active && $can_activate ? self::activate_url( $app['slug'] ) : '',
 				'deactivate_url' => $is_active && current_user_can( 'deactivate_plugin', $app['file'] ) ? self::deactivate_url( $app['slug'] ) : '',
 				'coming_soon'    => $coming_soon,
 				'install_url'    => ! $is_installed && $can_install && ! $coming_soon ? admin_url( 'plugin-install.php?tab=plugin-information&plugin=' . rawurlencode( $app['slug'] ) ) : '',
@@ -541,6 +686,8 @@ class Rwpwm_Hub {
 				'url'      => esc_url_raw( self::assistant_url() ),
 				'apps'     => self::apps_for_page(),
 				'shift'    => '#wpcontent',
+				// A paid licence in any Reinvent WP plugin: the assistant's usage popup then never offers the Suite Pass.
+				'paid'     => (bool) apply_filters( 'reinventwp_hub_has_paid_license', false ),
 				// The feedback form prefills the admin's email; nothing is sent unless they press Send.
 				'feedback' => array(
 					'url'    => esc_url_raw( self::feedback_url() ),
@@ -569,11 +716,10 @@ class Rwpwm_Hub {
 				admin_url( 'admin.php?page=' . self::SLUG )
 			),
 			'page_url'    => admin_url( 'admin.php?page=' . self::SLUG ),
-			/*
-			 * The Suite Pass offer is for sites without a paid licence only: a plugin with PRO
-			 * returns true here (Text to Speech: its Freemius licence), and the offer stays hidden.
-			 */
+			// The Suite Pass offer is for sites without a paid licence only: a plugin with PRO
+			// returns true here (Text to Speech: its Freemius licence), and the offer stays hidden.
 			'show_suite'  => ! apply_filters( 'reinventwp_hub_has_paid_license', false ),
+			'suite_pass'  => self::suite_pass(),
 		);
 		wp_add_inline_script( 'reinventwp-apps', 'window.reinventwpApps = ' . wp_json_encode( $data ) . ';', 'before' );
 	}
