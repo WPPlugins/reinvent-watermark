@@ -30,7 +30,7 @@ class Rwpwm_Hub {
 	/**
 	 * Bump when the menu or dashboard changes; the highest version wins.
 	 */
-	const HUB_VERSION = '2.5.0';
+	const HUB_VERSION = '2.6.0';
 
 	/**
 	 * Top-level menu slug shared by all Reinvent WP plugins.
@@ -352,6 +352,7 @@ class Rwpwm_Hub {
 			$app( 'reinvent-retina-images', 'Retina Images', __( 'Sharp retina images, fix blurry or missing image sizes and free up space.', 'reinvent-watermark' ), __( 'Media', 'reinvent-watermark' ), 'upload.php?page=rwprt-thumbnails', true, self::SITE_URL . '/retina-images' ),
 			$app( 'reinvent-rename-replace-media', 'Rename & Replace Media', __( 'Give images SEO-friendly names and swap files without breaking links, with undo.', 'reinvent-watermark' ), __( 'Media', 'reinvent-watermark' ), 'upload.php?page=rwprm-rename', true, self::SITE_URL . '/rename-replace-media' ),
 			$app( 'reinvent-database-cleaner', 'Database Cleaner', __( 'Clean up and speed up your database, see which plugin left what behind, and undo anything.', 'reinvent-watermark' ), __( 'Performance', 'reinvent-watermark' ), 'tools.php?page=rwpdc-cleaner', true, self::SITE_URL . '/database-cleaner', array( 'Must have' ) ),
+			$app( 'reinvent-auto-featured-image', 'Auto Featured Image', __( 'Give every post a featured image from its first image or a fallback, and undo it in one click.', 'reinvent-watermark' ), __( 'Media', 'reinvent-watermark' ), 'upload.php?page=rwpaf-auto-featured-image', true, self::SITE_URL . '/auto-featured-image' ),
 			$app( 'reinvent-lightbox', 'Lightbox', __( 'Open images and galleries in a fast lightbox with photo details, slideshow, zoom and shareable links.', 'reinvent-watermark' ), __( 'Media', 'reinvent-watermark' ), 'admin.php?page=rwplb-settings', false, self::SITE_URL . '/lightbox' ),
 			$app( 'reinvent-watermark', 'Watermark', __( 'Add a text or logo watermark to your images on upload or in bulk, and remove it any time.', 'reinvent-watermark' ), __( 'Media', 'reinvent-watermark' ), 'upload.php?page=rwpwm-watermark', true, self::SITE_URL . '/watermark' ),
 		);
@@ -443,12 +444,13 @@ class Rwpwm_Hub {
 			if ( ! is_array( $item ) ) {
 				continue;
 			}
-			$slug   = isset( $item['slug'] ) ? (string) $item['slug'] : '';
-			$file   = isset( $item['plugin_file'] ) ? (string) $item['plugin_file'] : '';
-			$page   = isset( $item['admin_page'] ) ? (string) $item['admin_page'] : '';
-			$status = isset( $item['status'] ) ? (string) $item['status'] : '';
-			$title  = isset( $item['title'] ) ? sanitize_text_field( (string) $item['title'] ) : '';
-			$short  = isset( $item['short_title'] ) ? sanitize_text_field( (string) $item['short_title'] ) : '';
+			$slug    = isset( $item['slug'] ) ? (string) $item['slug'] : '';
+			$file    = isset( $item['plugin_file'] ) ? (string) $item['plugin_file'] : '';
+			$page    = isset( $item['admin_page'] ) ? (string) $item['admin_page'] : '';
+			$status  = isset( $item['status'] ) ? (string) $item['status'] : '';
+			$title   = isset( $item['title'] ) ? sanitize_text_field( (string) $item['title'] ) : '';
+			$short   = isset( $item['short_title'] ) ? sanitize_text_field( (string) $item['short_title'] ) : '';
+			$version = isset( $item['version'] ) && is_string( $item['version'] ) ? $item['version'] : '';
 			if (
 				! preg_match( '/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $slug )
 				|| ! preg_match( '/^[a-z0-9-]+\/[a-z0-9._-]+\.php$/i', $file )
@@ -466,6 +468,8 @@ class Rwpwm_Hub {
 				'page'        => $page,
 				'released'    => isset( $item['released'] ) && true === $item['released'],
 				'coming_soon' => 'coming-soon' === $status,
+				// The zip's version on reinventwp.com, for apps not on WordPress.org yet ('' = no zip).
+				'version'     => preg_match( '/^\d+(\.\d+){1,3}$/', $version ) ? $version : '',
 				'category'    => isset( $item['category'] ) ? sanitize_text_field( (string) $item['category'] ) : '',
 				'categories'  => self::clean_categories( isset( $item['extra_categories'] ) ? $item['extra_categories'] : array() ),
 				'href'        => self::product_url( isset( $item['href'] ) ? (string) $item['href'] : '' ),
@@ -560,8 +564,12 @@ class Rwpwm_Hub {
 		$cards        = array();
 		foreach ( self::catalog() as $app ) {
 			$is_installed = isset( $installed[ $app['file'] ] );
-			// Not on WordPress.org yet: only a "Coming soon" card, or nothing.
-			$coming_soon = empty( $app['released'] ) && ! $is_installed;
+			// Not on WordPress.org yet: a "Get it" link to the plugin's own page on reinventwp.com when there
+			// is a zip (the page offers the zip; the hub never links to, downloads or installs it), else
+			// "Coming soon", or nothing.
+			$unreleased   = empty( $app['released'] ) && ! $is_installed;
+			$downloadable = $unreleased && ! empty( $app['version'] );
+			$coming_soon  = $unreleased && ! $downloadable;
 			if ( $coming_soon && empty( $app['coming_soon'] ) ) {
 				continue;
 			}
@@ -578,7 +586,8 @@ class Rwpwm_Hub {
 				'activate_url'   => $is_installed && ! $is_active && $can_activate ? self::activate_url( $app['slug'] ) : '',
 				'deactivate_url' => $is_active && current_user_can( 'deactivate_plugin', $app['file'] ) ? self::deactivate_url( $app['slug'] ) : '',
 				'coming_soon'    => $coming_soon,
-				'install_url'    => ! $is_installed && $can_install && ! $coming_soon ? admin_url( 'plugin-install.php?tab=plugin-information&plugin=' . rawurlencode( $app['slug'] ) ) : '',
+				'install_url'    => ! $is_installed && $can_install && ! $unreleased ? admin_url( 'plugin-install.php?tab=plugin-information&plugin=' . rawurlencode( $app['slug'] ) ) : '',
+				'download_url'   => $downloadable && $can_install ? self::product_url( ! empty( $app['href'] ) ? (string) $app['href'] : '/plugins' ) : '',
 				'learn_url'      => isset( $app['href'] ) ? (string) $app['href'] : '',
 			);
 		}

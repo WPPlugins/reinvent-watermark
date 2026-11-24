@@ -3,7 +3,7 @@
  * Plugin Name:       Reinvent Watermark
  * Plugin URI:        https://wordpress.org/plugins/reinvent-watermark
  * Description:       Add a text or logo watermark to your images on upload or in bulk, and remove it any time: the original is always kept.
- * Version:           1.1.0
+ * Version:           1.1.1
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            Reinvent WP
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'RWPWM_VERSION', '1.1.0' );
+define( 'RWPWM_VERSION', '1.1.1' );
 define( 'RWPWM_FILE', __FILE__ );
 define( 'RWPWM_DIR', plugin_dir_path( __FILE__ ) );
 define( 'RWPWM_URL', plugin_dir_url( __FILE__ ) );
