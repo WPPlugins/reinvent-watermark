@@ -30,7 +30,7 @@ class Rwpwm_Hub {
 	/**
 	 * Bump when the menu or dashboard changes; the highest version wins.
 	 */
-	const HUB_VERSION = '2.6.0';
+	const HUB_VERSION = '2.7.0';
 
 	/**
 	 * Top-level menu slug shared by all Reinvent WP plugins.
@@ -43,7 +43,7 @@ class Rwpwm_Hub {
 	const SERVICES_URL = 'https://services.reinventwp.com/api/reinvent/plugins';
 
 	/**
-	 * Cached app list (shared by every copy of this version).
+	 * The app list last downloaded with the Refresh button (shared by every copy of this version).
 	 */
 	const CATALOG_TRANSIENT = 'reinventwp_hub_catalog_v3';
 
@@ -113,9 +113,6 @@ class Rwpwm_Hub {
 		if ( ! $json ) {
 			check_admin_referer( $action . '_' . $slug );
 		}
-		if ( ! function_exists( 'activate_plugin' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/plugin.php';
-		}
 		$file = '';
 		foreach ( self::catalog() as $app ) {
 			if ( $app['slug'] === $slug ) {
@@ -180,7 +177,8 @@ class Rwpwm_Hub {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- A one-off lookup of option names around one activation.
 		return (array) $wpdb->get_col(
 			$wpdb->prepare(
-				"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
+				'SELECT option_name FROM %i WHERE option_name LIKE %s OR option_name LIKE %s',
+				$wpdb->options,
 				'%' . $wpdb->esc_like( '_do_activation_redirect' ),
 				$wpdb->esc_like( '_transient_fs_' ) . '%' . $wpdb->esc_like( '_activated' )
 			)
@@ -309,15 +307,14 @@ class Rwpwm_Hub {
 	}
 
 	/**
-	 * Every Reinvent WP app: the list from Reinvent WP Services when it could be read,
-	 * otherwise the built-in one. Apps with 'released' => false only get a card on
-	 * sites where they're already installed, or a "Coming soon" card when the catalog
-	 * says so.
+	 * Every Reinvent WP app: the list an admin last downloaded with the Refresh button, otherwise the built-in one.
+	 * Reading it never contacts Reinvent WP Services (see download_catalog()). Apps with 'released' => false only get a
+	 * card on sites where they're already installed, or a "Coming soon" card when the catalog says so.
 	 *
 	 * @return array
 	 */
 	public static function catalog() {
-		$apps = self::remote_catalog();
+		$apps = self::saved_catalog();
 		if ( empty( $apps ) ) {
 			$apps = self::bundled_catalog();
 		}
@@ -326,13 +323,13 @@ class Rwpwm_Hub {
 	}
 
 	/**
-	 * Built-in list, used when Reinvent WP Services can't be reached. Same order and
-	 * pages as the default catalog in reinventwp-services (src/reinvent/utils/pluginCatalog.ts).
+	 * Built-in list, shown until an admin downloads the current one with the Refresh button (and when that download
+	 * fails). Same order and pages as the default catalog in reinventwp-services (src/reinvent/utils/pluginCatalog.ts).
 	 *
 	 * @return array
 	 */
 	private static function bundled_catalog() {
-		$app = function ( $slug, $name, $description, $category, $page = '', $released = false, $href = '', $categories = array() ) {
+		$app  = function ( $slug, $name, $description, $category, $page = '', $released = false, $href = '', $categories = array() ) {
 			return array(
 				'name'        => $name,
 				'description' => $description,
@@ -346,7 +343,7 @@ class Rwpwm_Hub {
 				'href'        => $href,
 			);
 		};
-		return array(
+		$apps = array(
 			$app( 'natural-text-to-speech', 'Text to Speech', __( 'Read posts aloud with natural voices and highlight words as they are spoken.', 'reinvent-watermark' ), __( 'Content', 'reinvent-watermark' ), 'admin.php?page=natuteto-settings', true, self::SITE_URL . '/text-to-speech' ),
 			$app( 'reinvent-media-cleanup', 'Media Cleanup', __( 'Find unused images and files and remove them safely, with a safety net.', 'reinvent-watermark' ), __( 'Media', 'reinvent-watermark' ), 'upload.php?page=rwpmc-media-cleanup', true, self::SITE_URL . '/media-cleanup', array( 'Popular', 'Must have', 'Performance' ) ),
 			$app( 'reinvent-retina-images', 'Retina Images', __( 'Sharp retina images, fix blurry or missing image sizes and free up space.', 'reinvent-watermark' ), __( 'Media', 'reinvent-watermark' ), 'upload.php?page=rwprt-thumbnails', true, self::SITE_URL . '/retina-images' ),
@@ -355,7 +352,24 @@ class Rwpwm_Hub {
 			$app( 'reinvent-auto-featured-image', 'Auto Featured Image', __( 'Give every post a featured image from its first image or a fallback, and undo it in one click.', 'reinvent-watermark' ), __( 'Media', 'reinvent-watermark' ), 'upload.php?page=rwpaf-auto-featured-image', true, self::SITE_URL . '/auto-featured-image' ),
 			$app( 'reinvent-lightbox', 'Lightbox', __( 'Open images and galleries in a fast lightbox with photo details, slideshow, zoom and shareable links.', 'reinvent-watermark' ), __( 'Media', 'reinvent-watermark' ), 'admin.php?page=rwplb-settings', false, self::SITE_URL . '/lightbox' ),
 			$app( 'reinvent-watermark', 'Watermark', __( 'Add a text or logo watermark to your images on upload or in bulk, and remove it any time.', 'reinvent-watermark' ), __( 'Media', 'reinvent-watermark' ), 'upload.php?page=rwpwm-watermark', true, self::SITE_URL . '/watermark' ),
+			$app( 'ai-agent', 'AI Agent', __( 'Bring life to your WordPress: an assistant that does admin tasks for you and answers your visitors.', 'reinvent-watermark' ), __( 'AI', 'reinvent-watermark' ), 'admin.php?page=rwpai-settings', true, self::SITE_URL . '/ai-agent' ),
 		);
+		// Apps not on WordPress.org yet: listed so the assistant knows their pages, but only shown on sites where they
+		// are installed (no "Coming soon" card: they can already be downloaded from their pages).
+		$unlisted = array(
+			$app( 'reinvent-image-zoom', 'Image Zoom', __( 'Hover zoom for every image, gallery and WooCommerce product photo, with a round lens and touch zoom on phones.', 'reinvent-watermark' ), __( 'Media', 'reinvent-watermark' ), 'admin.php?page=rwpiz-settings', false, self::SITE_URL . '/image-zoom' ),
+			$app( 'reinvent-image-hotspot', 'Image Hotspot', __( 'A block that adds points with tooltips to any image: click to add, drag to move.', 'reinvent-watermark' ), __( 'Media', 'reinvent-watermark' ), '', false, self::SITE_URL . '/image-hotspot' ),
+			$app( 'reinvent-alt-text', 'Alt Text', __( 'Give every image alt text from its file name, only where it is missing, and undo it in one click.', 'reinvent-watermark' ), __( 'Media', 'reinvent-watermark' ), 'upload.php?page=rwpat-alt-text', false, self::SITE_URL . '/alt-text' ),
+			$app( 'reinvent-image-comparison', 'Image Comparison', __( 'A before/after block: visitors drag, click or swipe to compare two images.', 'reinvent-watermark' ), __( 'Media', 'reinvent-watermark' ), 'admin.php?page=rwpic-image-comparison', false, self::SITE_URL . '/image-comparison' ),
+			$app( 'reinvent-audio-player', 'Audio Player', __( 'A better player for every Audio block: playback speed, skip buttons, resume and a sticky mini player.', 'reinvent-watermark' ), __( 'Content', 'reinvent-watermark' ), 'admin.php?page=rwpap-settings', false ),
+			$app( 'reinvent-image-links', 'Image Links', __( 'Link each gallery image to any page or URL: product pages, case studies, or partner sites.', 'reinvent-watermark' ), __( 'Media', 'reinvent-watermark' ), 'admin.php?page=rwpgl-image-links', false, self::SITE_URL . '/image-links' ),
+			$app( 'reinvent-rss-featured-image', 'RSS Featured Image', __( 'Add featured images to your RSS feed, so newsletters and feed readers show a picture with every post.', 'reinvent-watermark' ), __( 'Content', 'reinvent-watermark' ), 'admin.php?page=rwprf-rss-featured-image', false, self::SITE_URL . '/rss-featured-image' ),
+		);
+		foreach ( $unlisted as $item ) {
+			$item['coming_soon'] = false;
+			$apps[]              = $item;
+		}
+		return $apps;
 	}
 
 	/**
@@ -403,17 +417,24 @@ class Rwpwm_Hub {
 	}
 
 	/**
-	 * App list from Reinvent WP Services, read at most once a day (once an hour after
-	 * a failure). Nothing about the site is sent: it's a plain GET of a public list, with
-	 * our own user agent instead of WordPress's (which contains the site URL).
+	 * The app list an admin last downloaded with the Refresh button, kept for 30 days.
 	 *
-	 * @return array Cleaned apps, or an empty array when the list couldn't be read.
+	 * @return array Cleaned apps, or an empty array when there is none.
 	 */
-	private static function remote_catalog() {
-		$cached = get_transient( self::CATALOG_TRANSIENT );
-		if ( is_array( $cached ) ) {
-			return $cached;
-		}
+	private static function saved_catalog() {
+		$saved = get_transient( self::CATALOG_TRANSIENT );
+		return is_array( $saved ) ? $saved : array();
+	}
+
+	/**
+	 * Downloads the app list from Reinvent WP Services. Only the Dashboard's Refresh button calls this (an admin's
+	 * click, nonce-checked): nothing in the hub contacts Reinvent WP Services on its own (WordPress.org guidelines 7
+	 * and 9). Nothing about the site is sent: it's a plain GET of a public list, with our own user agent instead of
+	 * WordPress's (which contains the site URL). A failed download keeps the list the site already has.
+	 *
+	 * @return bool Whether a new list was saved.
+	 */
+	private static function download_catalog() {
 		$apps     = array();
 		$response = wp_remote_get(
 			self::catalog_url(),
@@ -428,8 +449,11 @@ class Rwpwm_Hub {
 				$apps = self::clean_remote( $body['data']['plugins'] );
 			}
 		}
-		set_transient( self::CATALOG_TRANSIENT, $apps, empty( $apps ) ? HOUR_IN_SECONDS : DAY_IN_SECONDS );
-		return $apps;
+		if ( empty( $apps ) ) {
+			return false;
+		}
+		set_transient( self::CATALOG_TRANSIENT, $apps, MONTH_IN_SECONDS );
+		return true;
 	}
 
 	/**
@@ -555,9 +579,6 @@ class Rwpwm_Hub {
 	 * @return array
 	 */
 	private static function apps_for_page() {
-		if ( ! function_exists( 'get_plugins' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/plugin.php';
-		}
 		$installed    = get_plugins();
 		$can_activate = current_user_can( 'activate_plugins' );
 		$can_install  = current_user_can( 'install_plugins' );
@@ -709,9 +730,9 @@ class Rwpwm_Hub {
 		if ( 'toplevel_page_' . self::SLUG !== $hook ) {
 			return;
 		}
-		// Refresh button: drop the cached list so it is read again below.
+		// Refresh button: the only place the hub downloads the current app list.
 		if ( isset( $_GET['refresh'], $_GET['_wpnonce'] ) && wp_verify_nonce( sanitize_key( wp_unslash( $_GET['_wpnonce'] ) ), self::REFRESH_ACTION ) ) {
-			delete_transient( self::CATALOG_TRANSIENT );
+			self::download_catalog();
 		}
 		// React 19 + MUI, bundled (same stack as the plugins' own admin screens).
 		wp_enqueue_script( 'reinventwp-apps', plugin_dir_url( __DIR__ ) . 'public/hub/reinventwp-apps.js', array(), self::asset_version( 'reinventwp-apps.js' ), true );
@@ -729,6 +750,9 @@ class Rwpwm_Hub {
 			// returns true here (Text to Speech: its Freemius licence), and the offer stays hidden.
 			'show_suite'  => ! apply_filters( 'reinventwp_hub_has_paid_license', false ),
 			'suite_pass'  => self::suite_pass(),
+			// For the welcome and the summary; they stay on the page.
+			'user_name'   => (string) wp_get_current_user()->display_name,
+			'site_name'   => wp_specialchars_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES ),
 		);
 		wp_add_inline_script( 'reinventwp-apps', 'window.reinventwpApps = ' . wp_json_encode( $data ) . ';', 'before' );
 	}

@@ -4,7 +4,7 @@ Tags: watermark, image watermark, protect images, logo, photos
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.1
+Stable tag: 1.1.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -47,8 +47,8 @@ Watermarks are added on your server. Your images are never uploaded anywhere. Th
 
 **Reinvent WP Services** (services.reinventwp.com), used for three things:
 
-1. The list of Reinvent WP apps on the **Reinvent WP → Dashboard** page. When an administrator opens that page, your site downloads the current list at most once a day and keeps a copy. Nothing about your site or you is sent.
-2. The assistant (the **Describe a problem with your site** field) on the **Reinvent WP → Dashboard** page and on this plugin's page. When you send a question, it is sent with any screenshots or text files you attach to it (of a file, only its newest part, with emails, IP addresses, passwords and keys hidden by your browser first), the last few messages of the conversation and the list of Reinvent WP plugins on your site (whether each is active, inactive or not installed, and its version), so the answer can point to the right plugin and setting. Nothing is stored; the conversation stays in your browser tab. If you send feedback from the assistant's form, your email, site address and message go to the Reinvent WP team, like the feedback form.
+1. The list of Reinvent WP apps on the **Reinvent WP → Dashboard** page. The plugin shows a built-in list there and contacts no one to show it. Only when an administrator clicks **Refresh** on that page does your site download the current list from Reinvent WP Services (services.reinventwp.com) and keep a copy for 30 days. That request carries your server's IP address, as every web request does, and nothing else about your site or you.
+2. The assistant (the **Describe a problem with your site** field) on the **Reinvent WP → Dashboard** page and on this plugin's page. Nothing is sent until you open it. Once it's open (it stays open on later admin pages until you close it), your browser asks Reinvent WP Services whether the assistant is available, which shares your IP address. When you send a question, it is sent with any screenshots or text files you attach to it (of a file, only its newest part, with emails, IP addresses, passwords and keys hidden by your browser first), the last few messages of the conversation and the list of Reinvent WP plugins on your site (whether each is active, inactive or not installed, and its version), so the answer can point to the right plugin and setting. Nothing is stored; the conversation stays in your browser tab. If you send feedback from the assistant's form, your email, site address and message go to the Reinvent WP team, like the feedback form.
 3. Site report. To improve the plugin and help us debug when you report an error, the plugin's settings page (**Media → Watermark**) sends your site address, your email and display name, your site language, the plugin version and the plugin's settings (no passwords or keys) when the page loads, which includes after you save the settings. Your images are never sent.
 
 Reinvent WP Services: [Terms of use](https://reinventwp.com/terms-and-conditions), [Privacy policy](https://reinventwp.com/privacy).
@@ -105,6 +105,9 @@ Your images never leave your server; watermarks are added there. The settings pa
 3. Add or remove the watermark on one image from the Media Library.
 
 == Changelog ==
+
+= 1.1.2 =
+* The Reinvent WP Dashboard has a new look: a short intro, a summary of your apps, and the assistant on the page, which waits until you press Start chatting.
 
 = 1.1.1 =
 * Updated the Reinvent WP Apps page and the assistant.
